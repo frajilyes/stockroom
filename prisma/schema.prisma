@@ -1,0 +1,659 @@
+generator client {
+  provider = "prisma-client"
+  output   = "./generated/client"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Company {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique
+  name      String
+  city      String?
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  sites      Site[]
+  users      User[]
+  categories Category[]
+  styles     Style[]
+  colors     Color[]
+  sizes      Size[]
+  seasons    Season[]
+  suppliers  Supplier[]
+  skus       Sku[]
+  movements  StockMovement[]
+  imports    ImportBatch[]
+
+  @@map("company")
+}
+
+enum SiteKind {
+  STORE
+  OUTLET
+  GODOWN
+
+  @@map("site_kind")
+}
+
+model Site {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  code      String
+  name      String
+  kind      SiteKind @default(STORE)
+  city      String   @default("Indore")
+  address   String?
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company        Company         @relation(fields: [companyId], references: [id])
+  racks          Rack[]
+  userSites      UserSite[]
+  movements      StockMovement[]
+  purchaseOrders PurchaseOrder[]
+  receipts       Receipt[]
+  transfersOut   Transfer[]      @relation("TransferOrigin")
+  transfersIn    Transfer[]      @relation("TransferDestination")
+  stockCounts    StockCount[]
+  holds          Hold[]
+
+  @@unique([companyId, code])
+  @@index([companyId, kind])
+  @@map("site")
+}
+
+model Rack {
+  id       String  @id @default(uuid()) @db.Uuid
+  siteId   String  @map("site_id") @db.Uuid
+  code     String
+  name     String?
+  isActive Boolean @default(true) @map("is_active")
+
+  site        Site         @relation(fields: [siteId], references: [id])
+  stockCounts StockCount[]
+
+  @@unique([siteId, code])
+  @@map("rack")
+}
+
+enum StaffRole {
+  ADMINISTRATOR
+  GODOWN_INCHARGE
+  MERCHANDISER
+  STORE_MANAGER
+  STORE_STAFF
+  VIEWER
+
+  @@map("staff_role")
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  companyId    String    @map("company_id") @db.Uuid
+  fullName     String    @map("full_name")
+  email        String
+  passwordHash String?   @map("password_hash")
+  role         StaffRole
+  isActive     Boolean   @default(true) @map("is_active")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company Company    @relation(fields: [companyId], references: [id])
+  sites   UserSite[]
+
+  movements      StockMovement[]
+  purchaseOrders PurchaseOrder[]
+  receipts       Receipt[]
+  transfers      Transfer[]
+  stockCounts    StockCount[]
+  countApprovals StockCount[]    @relation("CountApprover")
+  holds          Hold[]
+  imports        ImportBatch[]
+
+  @@unique([companyId, email])
+  @@index([companyId, role])
+  @@map("app_user")
+}
+
+model UserSite {
+  userId String @map("user_id") @db.Uuid
+  siteId String @map("site_id") @db.Uuid
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  site Site @relation(fields: [siteId], references: [id])
+
+  @@id([userId, siteId])
+  @@map("user_site")
+}
+
+enum WearSegment {
+  ETHNIC
+  CASUAL
+
+  @@map("wear_segment")
+}
+
+model Category {
+  id         String      @id @default(uuid()) @db.Uuid
+  companyId  String      @map("company_id") @db.Uuid
+  code       String
+  name       String
+  segment    WearSegment
+  ageingDays Int         @default(90) @map("ageing_days")
+
+  company Company @relation(fields: [companyId], references: [id])
+  styles  Style[]
+
+  @@unique([companyId, code])
+  @@map("category")
+}
+
+model Season {
+  id        String  @id @default(uuid()) @db.Uuid
+  companyId String  @map("company_id") @db.Uuid
+  code      String
+  name      String
+  isCurrent Boolean @default(false) @map("is_current")
+
+  company Company @relation(fields: [companyId], references: [id])
+  styles  Style[]
+
+  @@unique([companyId, code])
+  @@map("season")
+}
+
+model Supplier {
+  id        String  @id @default(uuid()) @db.Uuid
+  companyId String  @map("company_id") @db.Uuid
+  code      String
+  name      String
+  isActive  Boolean @default(true) @map("is_active")
+
+  company        Company         @relation(fields: [companyId], references: [id])
+  styles         Style[]
+  purchaseOrders PurchaseOrder[]
+
+  @@unique([companyId, code])
+  @@map("supplier")
+}
+
+model Color {
+  id        String  @id @default(uuid()) @db.Uuid
+  companyId String  @map("company_id") @db.Uuid
+  code      String
+  name      String
+  hex       String? @db.VarChar(7)
+
+  company     Company      @relation(fields: [companyId], references: [id])
+  styleColors StyleColor[]
+
+  @@unique([companyId, code])
+  @@map("color")
+}
+
+enum SizeKind {
+  LETTER
+  NUMERIC
+  FREE
+
+  @@map("size_kind")
+}
+
+model Size {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  code      String
+  label     String
+  kind      SizeKind @default(LETTER)
+  sortOrder Int      @default(0) @map("sort_order")
+
+  company  Company        @relation(fields: [companyId], references: [id])
+  skus     Sku[]
+  setLines SetRatioLine[]
+
+  @@unique([companyId, code])
+  @@map("size")
+}
+
+model Style {
+  id             String   @id @default(uuid()) @db.Uuid
+  companyId      String   @map("company_id") @db.Uuid
+  code           String
+  name           String
+  categoryId     String   @map("category_id") @db.Uuid
+  fabric         String?
+  supplierId     String?  @map("supplier_id") @db.Uuid
+  seasonId       String?  @map("season_id") @db.Uuid
+  isDiscontinued Boolean  @default(false) @map("is_discontinued")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  company     Company      @relation(fields: [companyId], references: [id])
+  category    Category     @relation(fields: [categoryId], references: [id])
+  supplier    Supplier?    @relation(fields: [supplierId], references: [id])
+  season      Season?      @relation(fields: [seasonId], references: [id])
+  styleColors StyleColor[]
+
+  @@unique([companyId, code])
+  @@index([companyId, categoryId])
+  @@index([companyId, seasonId])
+  @@map("style")
+}
+
+model StyleColor {
+  id             String    @id @default(uuid()) @db.Uuid
+  styleId        String    @map("style_id") @db.Uuid
+  colorId        String    @map("color_id") @db.Uuid
+  mrp            Decimal?  @db.Decimal(12, 2)
+  firstReceiptAt DateTime? @map("first_receipt_at") @db.Timestamptz(3)
+
+  style Style @relation(fields: [styleId], references: [id])
+  color Color @relation(fields: [colorId], references: [id])
+
+  skus           Sku[]
+  setDefinitions SetDefinition[]
+
+  @@unique([styleId, colorId])
+  @@index([colorId])
+  @@map("style_color")
+}
+
+model Sku {
+  id           String   @id @default(uuid()) @db.Uuid
+  companyId    String   @map("company_id") @db.Uuid
+  styleColorId String   @map("style_color_id") @db.Uuid
+  sizeId       String   @map("size_id") @db.Uuid
+  code         String
+  barcode      String?
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  company    Company    @relation(fields: [companyId], references: [id])
+  styleColor StyleColor @relation(fields: [styleColorId], references: [id])
+  size       Size       @relation(fields: [sizeId], references: [id])
+
+  movements          StockMovement[]
+  purchaseOrderLines PurchaseOrderLine[]
+  receiptLines       ReceiptLine[]
+  transferLines      TransferLine[]
+  stockCountLines    StockCountLine[]
+  holds              Hold[]
+  importRows         ImportRow[]
+
+  @@unique([styleColorId, sizeId])
+  @@unique([companyId, code])
+  @@index([companyId])
+  @@map("sku")
+}
+
+model SetDefinition {
+  id           String   @id @default(uuid()) @db.Uuid
+  styleColorId String   @map("style_color_id") @db.Uuid
+  code         String
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  styleColor StyleColor     @relation(fields: [styleColorId], references: [id])
+  lines      SetRatioLine[]
+
+  @@unique([styleColorId, code])
+  @@map("set_definition")
+}
+
+model SetRatioLine {
+  id              String @id @default(uuid()) @db.Uuid
+  setDefinitionId String @map("set_definition_id") @db.Uuid
+  sizeId          String @map("size_id") @db.Uuid
+  quantity        Int
+
+  setDefinition SetDefinition @relation(fields: [setDefinitionId], references: [id], onDelete: Cascade)
+  size          Size          @relation(fields: [sizeId], references: [id])
+
+  @@unique([setDefinitionId, sizeId])
+  @@map("set_ratio_line")
+}
+
+enum MovementKind {
+  OPENING
+  RECEIPT
+  TRANSFER_OUT
+  TRANSFER_IN
+  SOLD
+  COUNT_ADJUSTMENT
+  CORRECTION
+
+  @@map("movement_kind")
+}
+
+enum AdjustmentReason {
+  DAMAGED
+  STAINED
+  THEFT_SUSPECTED
+  MISCOUNT
+  FOUND
+  SAMPLE
+  OTHER
+
+  @@map("adjustment_reason")
+}
+
+model StockMovement {
+  id           BigInt            @id @default(autoincrement())
+  companyId    String            @map("company_id") @db.Uuid
+  occurredAt   DateTime          @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  recordedAt   DateTime          @default(now()) @map("recorded_at") @db.Timestamptz(6)
+  skuId        String            @map("sku_id") @db.Uuid
+  siteId       String            @map("site_id") @db.Uuid
+  kind         MovementKind
+  quantity     Decimal           @db.Decimal(14, 3)
+  reason       AdjustmentReason?
+  documentRef  String?           @map("document_ref")
+  reversesId   BigInt?           @unique @map("reverses_id")
+  note         String?
+  recordedById String?           @map("recorded_by_id") @db.Uuid
+  recordedByDb String            @default(dbgenerated("CURRENT_USER")) @map("recorded_by_db")
+
+  company    Company @relation(fields: [companyId], references: [id])
+  sku        Sku     @relation(fields: [skuId], references: [id])
+  site       Site    @relation(fields: [siteId], references: [id])
+  recordedBy User?   @relation(fields: [recordedById], references: [id])
+
+  reverses   StockMovement? @relation("MovementReversal", fields: [reversesId], references: [id])
+  reversedBy StockMovement? @relation("MovementReversal")
+
+  @@index([skuId, siteId, occurredAt])
+  @@index([companyId, occurredAt(sort: Desc)])
+  @@index([siteId])
+  @@index([documentRef])
+  @@map("stock_movement")
+}
+
+enum PurchaseOrderStatus {
+  DRAFT
+  SENT
+  PART_RECEIVED
+  CLOSED
+  CANCELLED
+
+  @@map("purchase_order_status")
+}
+
+model PurchaseOrder {
+  id          String              @id @default(uuid()) @db.Uuid
+  companyId   String              @map("company_id") @db.Uuid
+  reference   String
+  supplierId  String              @map("supplier_id") @db.Uuid
+  siteId      String              @map("site_id") @db.Uuid
+  status      PurchaseOrderStatus @default(DRAFT)
+  orderedAt   DateTime            @default(now()) @map("ordered_at") @db.Timestamptz(3)
+  createdById String?             @map("created_by_id") @db.Uuid
+  note        String?
+
+  supplier  Supplier            @relation(fields: [supplierId], references: [id])
+  site      Site                @relation(fields: [siteId], references: [id])
+  createdBy User?               @relation(fields: [createdById], references: [id])
+  lines     PurchaseOrderLine[]
+  receipts  Receipt[]
+
+  @@unique([companyId, reference])
+  @@index([companyId, status])
+  @@map("purchase_order")
+}
+
+model PurchaseOrderLine {
+  id              String  @id @default(uuid()) @db.Uuid
+  purchaseOrderId String  @map("purchase_order_id") @db.Uuid
+  skuId           String  @map("sku_id") @db.Uuid
+  quantityOrdered Decimal @map("quantity_ordered") @db.Decimal(14, 3)
+
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  sku           Sku           @relation(fields: [skuId], references: [id])
+  receiptLines  ReceiptLine[]
+
+  @@unique([purchaseOrderId, skuId])
+  @@map("purchase_order_line")
+}
+
+enum DocumentStatus {
+  DRAFT
+  VALIDATED
+  CANCELLED
+
+  @@map("document_status")
+}
+
+model Receipt {
+  id              String         @id @default(uuid()) @db.Uuid
+  companyId       String         @map("company_id") @db.Uuid
+  reference       String
+  purchaseOrderId String?        @map("purchase_order_id") @db.Uuid
+  siteId          String         @map("site_id") @db.Uuid
+  challanNo       String?        @map("challan_no")
+  seasonId        String?        @map("season_id") @db.Uuid
+  status          DocumentStatus @default(DRAFT)
+  receivedAt      DateTime       @default(now()) @map("received_at") @db.Timestamptz(3)
+  validatedAt     DateTime?      @map("validated_at") @db.Timestamptz(3)
+  createdById     String?        @map("created_by_id") @db.Uuid
+  note            String?
+
+  purchaseOrder PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id])
+  site          Site           @relation(fields: [siteId], references: [id])
+  createdBy     User?          @relation(fields: [createdById], references: [id])
+  lines         ReceiptLine[]
+
+  @@unique([companyId, reference])
+  @@index([companyId, status])
+  @@map("receipt")
+}
+
+model ReceiptLine {
+  id                  String  @id @default(uuid()) @db.Uuid
+  receiptId           String  @map("receipt_id") @db.Uuid
+  skuId               String  @map("sku_id") @db.Uuid
+  purchaseOrderLineId String? @map("purchase_order_line_id") @db.Uuid
+  quantityReceived    Decimal @map("quantity_received") @db.Decimal(14, 3)
+  setsReceived        Int?    @map("sets_received")
+
+  receipt           Receipt            @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  sku               Sku                @relation(fields: [skuId], references: [id])
+  purchaseOrderLine PurchaseOrderLine? @relation(fields: [purchaseOrderLineId], references: [id])
+
+  @@unique([receiptId, skuId])
+  @@map("receipt_line")
+}
+
+enum TransferStatus {
+  DRAFT
+  IN_TRANSIT
+  RECEIVED
+  CLOSED
+  CANCELLED
+
+  @@map("transfer_status")
+}
+
+model Transfer {
+  id            String         @id @default(uuid()) @db.Uuid
+  companyId     String         @map("company_id") @db.Uuid
+  reference     String
+  fromSiteId    String         @map("from_site_id") @db.Uuid
+  toSiteId      String         @map("to_site_id") @db.Uuid
+  status        TransferStatus @default(DRAFT)
+  vehicleNo     String?        @map("vehicle_no")
+  dispatchedAt  DateTime?      @map("dispatched_at") @db.Timestamptz(3)
+  receivedAt    DateTime?      @map("received_at") @db.Timestamptz(3)
+  shortfallNote String?        @map("shortfall_note")
+  createdById   String?        @map("created_by_id") @db.Uuid
+  note          String?
+
+  fromSite  Site           @relation("TransferOrigin", fields: [fromSiteId], references: [id])
+  toSite    Site           @relation("TransferDestination", fields: [toSiteId], references: [id])
+  createdBy User?          @relation(fields: [createdById], references: [id])
+  lines     TransferLine[]
+
+  @@unique([companyId, reference])
+  @@index([companyId, status])
+  @@map("transfer")
+}
+
+model TransferLine {
+  id               String   @id @default(uuid()) @db.Uuid
+  transferId       String   @map("transfer_id") @db.Uuid
+  skuId            String   @map("sku_id") @db.Uuid
+  quantitySent     Decimal  @map("quantity_sent") @db.Decimal(14, 3)
+  quantityReceived Decimal? @map("quantity_received") @db.Decimal(14, 3)
+  setsSent         Int?     @map("sets_sent")
+
+  transfer Transfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  sku      Sku      @relation(fields: [skuId], references: [id])
+
+  @@unique([transferId, skuId])
+  @@map("transfer_line")
+}
+
+enum CountStatus {
+  OPEN
+  SUBMITTED
+  APPROVED
+  REJECTED
+
+  @@map("count_status")
+}
+
+model StockCount {
+  id           String      @id @default(uuid()) @db.Uuid
+  companyId    String      @map("company_id") @db.Uuid
+  reference    String
+  siteId       String      @map("site_id") @db.Uuid
+  rackId       String?     @map("rack_id") @db.Uuid
+  status       CountStatus @default(OPEN)
+  countedAt    DateTime    @default(now()) @map("counted_at") @db.Timestamptz(3)
+  approvedAt   DateTime?   @map("approved_at") @db.Timestamptz(3)
+  createdById  String?     @map("created_by_id") @db.Uuid
+  approvedById String?     @map("approved_by_id") @db.Uuid
+  note         String?
+
+  site       Site             @relation(fields: [siteId], references: [id])
+  rack       Rack?            @relation(fields: [rackId], references: [id])
+  createdBy  User?            @relation(fields: [createdById], references: [id])
+  approvedBy User?            @relation("CountApprover", fields: [approvedById], references: [id])
+  lines      StockCountLine[]
+
+  @@unique([companyId, reference])
+  @@index([companyId, status])
+  @@map("stock_count")
+}
+
+model StockCountLine {
+  id              String            @id @default(uuid()) @db.Uuid
+  stockCountId    String            @map("stock_count_id") @db.Uuid
+  skuId           String            @map("sku_id") @db.Uuid
+  countedQuantity Decimal           @map("counted_quantity") @db.Decimal(14, 3)
+  systemQuantity  Decimal?          @map("system_quantity") @db.Decimal(14, 3)
+  reason          AdjustmentReason?
+  note            String?
+
+  stockCount StockCount @relation(fields: [stockCountId], references: [id], onDelete: Cascade)
+  sku        Sku        @relation(fields: [skuId], references: [id])
+
+  @@unique([stockCountId, skuId])
+  @@map("stock_count_line")
+}
+
+enum HoldStatus {
+  ACTIVE
+  COLLECTED
+  RELEASED
+  CANCELLED
+
+  @@map("hold_status")
+}
+
+model Hold {
+  id            String     @id @default(uuid()) @db.Uuid
+  companyId     String     @map("company_id") @db.Uuid
+  skuId         String     @map("sku_id") @db.Uuid
+  siteId        String     @map("site_id") @db.Uuid
+  quantity      Int        @default(1)
+  customerName  String     @map("customer_name")
+  customerPhone String     @map("customer_phone")
+  status        HoldStatus @default(ACTIVE)
+  placedAt      DateTime   @default(now()) @map("placed_at") @db.Timestamptz(3)
+  expiresAt     DateTime   @map("expires_at") @db.Timestamptz(3)
+  extendedAt    DateTime?  @map("extended_at") @db.Timestamptz(3)
+  releasedAt    DateTime?  @map("released_at") @db.Timestamptz(3)
+  placedById    String?    @map("placed_by_id") @db.Uuid
+
+  sku      Sku   @relation(fields: [skuId], references: [id])
+  site     Site  @relation(fields: [siteId], references: [id])
+  placedBy User? @relation(fields: [placedById], references: [id])
+
+  @@index([companyId, status, expiresAt])
+  @@index([skuId, siteId, status])
+  @@map("hold")
+}
+
+enum ImportKind {
+  STYLES_AND_OPENING_STOCK
+
+  @@map("import_kind")
+}
+
+enum ImportStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+
+  @@map("import_status")
+}
+
+model ImportBatch {
+  id           String       @id @default(uuid()) @db.Uuid
+  companyId    String       @map("company_id") @db.Uuid
+  kind         ImportKind   @default(STYLES_AND_OPENING_STOCK)
+  status       ImportStatus @default(RUNNING)
+  fileName     String       @map("file_name")
+  fileHash     String?      @map("file_hash")
+  rowCount     Int          @default(0) @map("row_count")
+  loadedCount  Int          @default(0) @map("loaded_count")
+  fixedCount   Int          @default(0) @map("fixed_count")
+  skippedCount Int          @default(0) @map("skipped_count")
+  startedAt    DateTime     @default(now()) @map("started_at") @db.Timestamptz(3)
+  finishedAt   DateTime?    @map("finished_at") @db.Timestamptz(3)
+  createdById  String?      @map("created_by_id") @db.Uuid
+  summary      Json?
+
+  company   Company     @relation(fields: [companyId], references: [id])
+  createdBy User?       @relation(fields: [createdById], references: [id])
+  rows      ImportRow[]
+
+  @@index([companyId, status])
+  @@map("import_batch")
+}
+
+enum ImportOutcome {
+  LOADED
+  FIXED
+  SKIPPED
+
+  @@map("import_outcome")
+}
+
+model ImportRow {
+  id            String        @id @default(uuid()) @db.Uuid
+  importBatchId String        @map("import_batch_id") @db.Uuid
+  rowNumber     Int           @map("row_number")
+  outcome       ImportOutcome
+  skuId         String?       @map("sku_id") @db.Uuid
+  messages      String[]
+  raw           Json
+
+  importBatch ImportBatch @relation(fields: [importBatchId], references: [id], onDelete: Cascade)
+  sku         Sku?        @relation(fields: [skuId], references: [id])
+
+  @@unique([importBatchId, rowNumber])
+  @@index([importBatchId, outcome])
+  @@map("import_row")
+}
