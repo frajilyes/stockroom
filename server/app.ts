@@ -3,6 +3,7 @@ import { errorHandler, HttpError } from './middleware/errors.js';
 import { authRouter } from './routes/auth.js';
 import { countsRouter } from './routes/counts.js';
 import { healthRouter } from './routes/health.js';
+import { importsRouter } from './routes/imports.js';
 import { movementsRouter } from './routes/movements.js';
 import { productsRouter } from './routes/products.js';
 import { receiptsRouter } from './routes/receipts.js';
@@ -28,6 +29,7 @@ export function createApp() {
   v1.use(receiptsRouter);
   v1.use(transfersRouter);
   v1.use(countsRouter);
+  v1.use(importsRouter);
   app.use('/api/v1', v1);
 
   app.use((req, _res, next) => next(new HttpError(404, `Adresse inconnue : ${req.method} ${req.path}`)));

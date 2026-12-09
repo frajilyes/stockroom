@@ -14,6 +14,36 @@ npm run db:load -- autre-fichier.xlsx
 ```
 
 Le script est [`scripts/load-stock-dump.ts`](../scripts/load-stock-dump.ts).
+La logique vit dans [`server/services/stock-load.ts`](../server/services/stock-load.ts).
+
+## En tâche de fond (BullMQ)
+
+Le chargement tourne aussi comme une tâche BullMQ sur la file `stock-load`,
+dans Redis (`REDIS_URL`).
+
+```bash
+npm run worker        # lance le worker (un chargement a la fois)
+npm run load:queue    # ajoute une tache et attend son rapport
+```
+
+Depuis l'API (compte `ADMINISTRATOR`) :
+
+| Adresse | Rôle |
+| ------- | ---- |
+| `POST /api/v1/imports/stock-dump` | Met le chargement en file, renvoie `jobId` (202) |
+| `GET /api/v1/imports/jobs/:jobId` | État, progression, journal et résultat de la tâche |
+| `GET /api/v1/imports` | Les lots de chargement de l'entreprise |
+| `GET /api/v1/imports/:id/rows` | Toutes les lignes du fichier, filtrables par `?outcome=FIXED` |
+| `GET /api/v1/imports/:id/rows?format=csv` | Le même rapport en CSV |
+
+Chaque passage écrit `reports/rapport-<fichier>-<empreinte>.csv`, une ligne par
+ligne du fichier : `LIGNE`, `STATUT` (`CHARGEE`, `CORRIGEE`, `IGNOREE`), les 15
+colonnes telles qu'elles sont dans le fichier, le `SKU` obtenu et les
+`CORRECTIONS`.
+
+Vérifié sur une base vide : le premier passage écrit 25 615 mouvements, le
+second 0. Les deux donnent le même rapport, octet pour octet, et la même base :
+un seul lot par fichier, ses 4 806 lignes remplacées à l'identique.
 
 ## Ce que le fichier contient
 
@@ -105,12 +135,15 @@ FROM import_row GROUP BY 1 ORDER BY 2 DESC;
 
 Le script calcule l'empreinte SHA-256 du fichier et écrit les mouvements sous la
 référence `LOAD-<8 premiers caractères>`. Si des écritures portant cette
-référence existent déjà, **il ne réécrit rien** : le catalogue est mis à jour par
-`upsert`, et le stock reste ce qu'il était.
+référence existent déjà, **il ne réécrit rien** : le catalogue n'ajoute que ce
+qui manque, et le stock reste ce qu'il était. Un verrou PostgreSQL empêche deux
+chargements simultanés d'écrire deux fois.
+
+Le rapport suit la même règle : **un seul lot par fichier** (même empreinte). Un
+nouveau passage remplace ses lignes par les mêmes, au lieu d'en ajouter un second.
 
 Vérifié : deux chargements de suite laissent 132 005 pièces et 25 615 écritures,
-avec deux rapports de 4 806 lignes chacun — le second disant que le stock était
-déjà chargé.
+un lot et 4 806 lignes de rapport.
 
 C'est aussi la raison pour laquelle un chargement **ne se défait pas** : le
 grand livre est en ajout seul. Pour repartir de zéro en développement :

@@ -24,3 +24,5 @@ dist-ssr
 .env
 
 prisma/generated
+
+reports
