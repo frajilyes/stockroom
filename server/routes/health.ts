@@ -1,24 +1,40 @@
 import { connect } from 'node:net';
+import { connect as connectTls } from 'node:tls';
 import { Router } from 'express';
 import { prisma } from '../../prisma/client.js';
 import { env } from '../env.js';
 
 export const healthRouter = Router();
 
-function pingRedis(url: string, timeout = 1000) {
+const resp = (...args: string[]) =>
+  `*${args.length}\r\n` + args.map((a) => `$${Buffer.byteLength(a)}\r\n${a}\r\n`).join('');
+
+function pingRedis(url: string, timeout = 2000) {
   return new Promise<boolean>((resolve) => {
     let parsed: URL;
     try { parsed = new URL(url); } catch { return resolve(false); }
 
-    const socket = connect({
-      host: parsed.hostname,
-      port: Number(parsed.port || 6379),
-      timeout,
-    });
+    const host = parsed.hostname;
+    const port = Number(parsed.port || 6379);
+    const secure = parsed.protocol === 'rediss:';
+    const socket = secure
+      ? connectTls({ host, port, servername: host, timeout })
+      : connect({ host, port, timeout });
+
+    let buffer = '';
     const done = (ok: boolean) => { socket.destroy(); resolve(ok); };
 
-    socket.on('connect', () => socket.write('PING\r\n'));
-    socket.on('data', (chunk) => done(chunk.toString().startsWith('+PONG')));
+    socket.on(secure ? 'secureConnect' : 'connect', () => {
+      const user = decodeURIComponent(parsed.username);
+      const pass = decodeURIComponent(parsed.password);
+      const auth = pass ? (user ? resp('AUTH', user, pass) : resp('AUTH', pass)) : '';
+      socket.write(auth + resp('PING'));
+    });
+    socket.on('data', (chunk) => {
+      buffer += chunk.toString();
+      if (buffer.includes('+PONG')) done(true);
+      else if (buffer.startsWith('-')) done(false);
+    });
     socket.on('error', () => done(false));
     socket.on('timeout', () => done(false));
   });
