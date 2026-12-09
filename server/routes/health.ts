@@ -50,7 +50,7 @@ healthRouter.get('/health', async (_req, res) => {
   res.status(ok ? 200 : 503).json({
     status: ok ? 'ok' : 'degraded',
     database: database ? 'up' : 'down',
-    redis: redis === null ? 'non configure' : redis ? 'up' : 'down',
+    redis: redis === null ? 'not configured' : redis ? 'up' : 'down',
     time: new Date().toISOString(),
   });
 });

@@ -23,7 +23,7 @@ authRouter.post('/auth/login', async (req, res, next) => {
     });
 
     const ok = user?.isActive && (await verifyPassword(password, user.passwordHash));
-    if (!user || !ok) throw new HttpError(401, 'Identifiants invalides');
+    if (!user || !ok) throw new HttpError(401, 'Invalid credentials');
 
     const siteIds = user.sites.map((s) => s.siteId);
     const token = await signToken({
@@ -48,7 +48,7 @@ authRouter.get('/auth/me', requireAuth, async (req, res, next) => {
       where: { id: req.user!.userId, companyId: req.user!.companyId },
       include: { sites: { include: { site: { select: { code: true, name: true, kind: true } } } } },
     });
-    if (!user) throw new HttpError(404, 'Compte introuvable');
+    if (!user) throw new HttpError(404, 'Account not found');
 
     res.json({
       id: user.id, fullName: user.fullName, email: user.email, role: user.role,

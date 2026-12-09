@@ -10,7 +10,7 @@ export interface StockLoadData {
 }
 
 export function redisConnection(): RedisOptions {
-  if (!env.redisUrl) throw new Error('REDIS_URL absent : la file BullMQ a besoin de Redis');
+  if (!env.redisUrl) throw new Error('REDIS_URL is not set: the BullMQ queue needs Redis');
   const url = new URL(env.redisUrl);
   return {
     host: url.hostname,

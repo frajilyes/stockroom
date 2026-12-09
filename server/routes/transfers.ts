@@ -37,7 +37,7 @@ transfersRouter.post(
       assertSiteAccess(req, body.fromSiteId);
 
       if (body.fromSiteId === body.toSiteId) {
-        throw unprocessable('Origine et destination identiques.');
+        throw unprocessable('Origin and destination are the same.');
       }
 
       const [from, to] = await Promise.all([
@@ -157,14 +157,14 @@ transfersRouter.post(
           toSite: { select: { id: true, code: true } },
         },
       });
-      if (!transfer) throw notFound('Transfert');
+      if (!transfer) throw notFound('Transfer');
       assertSiteAccess(req, transfer.toSite.id);
 
       if (transfer.status !== 'IN_TRANSIT') {
         throw new HttpError(
           409,
-          `Transfert ${transfer.reference} deja traite (statut ${transfer.status}) : ` +
-            'un transfert ne se recoit pas deux fois.',
+          `Transfer ${transfer.reference} already processed (status ${transfer.status}): ` +
+            'a transfer cannot be received twice.',
         );
       }
 
@@ -176,14 +176,14 @@ transfersRouter.post(
         const declared = body.lines.find((l) => l.skuId === line.skuId);
         if (!declared) {
           throw unprocessable(
-            `${line.sku.code} est sur le transfert mais absent de la reception : ` +
-              'declarer 0 si rien n est arrive.',
+            `${line.sku.code} is on the transfer but missing from the receipt: ` +
+              'declare 0 if nothing arrived.',
           );
         }
         if (declared.quantityReceived > Number(line.quantitySent)) {
           throw unprocessable(
-            `${line.sku.code} : ${declared.quantityReceived} recues pour ` +
-              `${Number(line.quantitySent)} envoyees. On ne recoit pas plus que l envoi.`,
+            `${line.sku.code}: ${declared.quantityReceived} received for ` +
+              `${Number(line.quantitySent)} sent. You cannot receive more than was sent.`,
           );
         }
         sent += Number(line.quantitySent);
@@ -197,8 +197,8 @@ transfersRouter.post(
       const shortfall = sent - received;
       if (shortfallNeedsNote(sent, received) && !body.shortfallNote) {
         throw unprocessable(
-          `Manque de ${shortfall} piece(s) sur ${sent} envoyees : au-dela d une piece ` +
-            'pour 50, la note du responsable est exigee avant la cloture (regle 5).',
+          `Shortfall of ${shortfall} piece(s) out of ${sent} sent: above one piece ` +
+            'per 50, the manager note is required before closing (rule 5).',
         );
       }
 

@@ -9,7 +9,7 @@ const worker = new Worker<StockLoadData, LoadResult>(
     const stamp = () => new Date().toISOString();
     const result = await loadStockDump(job.data.file, {
       log: async (m) => {
-        console.log(`[${stamp()}] job ${job.id} : ${m}`);
+        console.log(`[${stamp()}] job ${job.id}: ${m}`);
         await job.log(m);
       },
       progress: (p) => job.updateProgress(p),
@@ -19,10 +19,10 @@ const worker = new Worker<StockLoadData, LoadResult>(
   { connection: redisConnection(), concurrency: 1, lockDuration: 120_000 },
 );
 
-worker.on('ready', () => console.log(`Worker BullMQ pret sur la file "${STOCK_LOAD_QUEUE}"`));
+worker.on('ready', () => console.log(`BullMQ worker ready on queue "${STOCK_LOAD_QUEUE}"`));
 worker.on('completed', (job, r) =>
-  console.log(`job ${job.id} termine : ${r.rowCount} lignes, ${r.counts.LOADED} chargees, ${r.counts.FIXED} corrigees, ${r.counts.SKIPPED} ignorees`));
-worker.on('failed', (job, err) => console.error(`job ${job?.id} en echec : ${err.message}`));
+  console.log(`job ${job.id} completed: ${r.rowCount} rows, ${r.counts.LOADED} loaded, ${r.counts.FIXED} fixed, ${r.counts.SKIPPED} skipped`));
+worker.on('failed', (job, err) => console.error(`job ${job?.id} failed: ${err.message}`));
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, async () => {

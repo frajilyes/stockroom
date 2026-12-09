@@ -33,7 +33,7 @@ receiptsRouter.post(
         prisma.supplier.findFirst({ where: { id: body.supplierId, companyId } }),
       ]);
       if (!site) throw notFound('Site');
-      if (!supplier) throw notFound('Fournisseur');
+      if (!supplier) throw notFound('Supplier');
 
       const order = await prisma.purchaseOrder.create({
         data: {
@@ -133,12 +133,12 @@ receiptsRouter.post(
             lines: { include: { receiptLines: { select: { quantityReceived: true } } } },
           },
         });
-        if (!order) throw notFound('Commande');
+        if (!order) throw notFound('Purchase order');
         if (order.siteId !== body.siteId) {
-          throw unprocessable('La commande porte sur un autre site.');
+          throw unprocessable('The purchase order is for another site.');
         }
         if (order.status === 'CLOSED' || order.status === 'CANCELLED') {
-          throw unprocessable(`Commande ${order.reference} deja ${order.status.toLowerCase()}.`);
+          throw unprocessable(`Purchase order ${order.reference} is already ${order.status.toLowerCase()}.`);
         }
 
         orderLines = order.lines.map((l) => ({
@@ -153,12 +153,12 @@ receiptsRouter.post(
           const ordered = orderLines.find((o) => o.skuId === line.skuId);
           const sku = skus.find((s) => s.id === line.skuId)!;
           if (!ordered) {
-            throw unprocessable(`${sku.code} n'est pas sur la commande (R16).`);
+            throw unprocessable(`${sku.code} is not on the purchase order (R16).`);
           }
           if (line.quantity > ordered.remaining) {
             throw unprocessable(
-              `${sku.code} : ${line.quantity} recues pour ${ordered.remaining} ` +
-                'restant a livrer. Recevoir plus que le commande est refuse (R16).',
+              `${sku.code}: ${line.quantity} received for ${ordered.remaining} ` +
+                'still to deliver. Receiving more than ordered is refused (R16).',
             );
           }
         }

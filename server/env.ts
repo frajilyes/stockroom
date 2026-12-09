@@ -2,7 +2,7 @@ import 'dotenv/config';
 
 function required(name: string, fallback?: string) {
   const value = process.env[name] ?? fallback;
-  if (!value) throw new Error(`Variable d'environnement manquante : ${name}`);
+  if (!value) throw new Error(`Missing environment variable: ${name}`);
   return value;
 }
 
@@ -12,7 +12,7 @@ export const env = {
   redisUrl: process.env.REDIS_URL ?? null,
   jwtSecret: required(
     'JWT_SECRET',
-    process.env.NODE_ENV === 'production' ? undefined : 'dev-secret-a-remplacer',
+    process.env.NODE_ENV === 'production' ? undefined : 'dev-secret-change-me',
   ),
   tokenTtl: process.env.JWT_TTL ?? '8h',
   isProduction: process.env.NODE_ENV === 'production',

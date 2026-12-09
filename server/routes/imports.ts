@@ -12,14 +12,14 @@ export const importsRouter = Router();
 const admin = [requireAuth, requireRole('ADMINISTRATOR')];
 
 function queueOrFail() {
-  if (!env.redisUrl) throw new HttpError(503, 'File de taches indisponible : REDIS_URL non configure');
+  if (!env.redisUrl) throw new HttpError(503, 'Job queue unavailable: REDIS_URL is not set');
   return stockLoadQueue();
 }
 
 importsRouter.post('/imports/stock-dump', ...admin, async (req, res, next) => {
   try {
     const company = await prisma.company.findUnique({ where: { id: req.user!.companyId } });
-    if (company?.code !== 'KASHVI') throw new HttpError(403, 'Ce fichier appartient a une autre entreprise');
+    if (company?.code !== 'KASHVI') throw new HttpError(403, 'This file belongs to another company');
     const job = await queueOrFail().add('load-stock-dump', {
       file: DEFAULT_STOCK_FILE,
       requestedBy: req.user!.userId,
@@ -34,7 +34,7 @@ importsRouter.get('/imports/jobs/:jobId', ...admin, async (req, res, next) => {
   try {
     const queue = queueOrFail();
     const job = await queue.getJob(String(req.params.jobId));
-    if (!job) throw notFound('Tache');
+    if (!job) throw notFound('Job');
     const { logs } = await queue.getJobLogs(job.id!);
     res.json({
       jobId: job.id,
@@ -78,7 +78,7 @@ importsRouter.get('/imports/:id/rows', ...admin, async (req, res, next) => {
     const batch = await prisma.importBatch.findFirst({
       where: { id: String(req.params.id), companyId: req.user!.companyId },
     });
-    if (!batch) throw notFound('Chargement');
+    if (!batch) throw notFound('Import');
 
     const rows = await prisma.importRow.findMany({
       where: { importBatchId: batch.id, ...(q.outcome ? { outcome: q.outcome } : {}) },
@@ -97,7 +97,7 @@ importsRouter.get('/imports/:id/rows', ...admin, async (req, res, next) => {
         raw: r.raw as Record<string, unknown>,
       })));
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-      res.setHeader('Content-Disposition', `attachment; filename="rapport-${batch.fileName.replace(/\.[^.]+$/, '')}.csv"`);
+      res.setHeader('Content-Disposition', `attachment; filename="report-${batch.fileName.replace(/\.[^.]+$/, '')}.csv"`);
       return res.send(csv);
     }
 

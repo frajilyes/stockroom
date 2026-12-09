@@ -45,7 +45,7 @@ countsRouter.post(
 
       const skuIds = [...new Set(body.lines.map((l) => l.skuId))];
       if (skuIds.length !== body.lines.length) {
-        throw unprocessable('Un SKU ne peut apparaitre qu une fois dans un comptage.');
+        throw unprocessable('A SKU can only appear once in a count.');
       }
       const skus = await prisma.sku.findMany({
         where: { id: { in: skuIds }, companyId },
@@ -108,7 +108,7 @@ countsRouter.get(
           lines: { include: { sku: { select: { code: true } } } },
         },
       });
-      if (!count) throw notFound('Comptage');
+      if (!count) throw notFound('Count');
 
       const lines = count.lines.map((l) => ({
         skuId: l.skuId,
@@ -161,15 +161,15 @@ countsRouter.post(
           lines: { include: { sku: { select: { code: true } } } },
         },
       });
-      if (!count) throw notFound('Comptage');
+      if (!count) throw notFound('Count');
 
       if (role === 'STORE_MANAGER') assertSiteAccess(req, count.site.id);
 
       if (count.status !== 'SUBMITTED') {
         throw new HttpError(
           409,
-          `Comptage ${count.reference} deja ${count.status.toLowerCase()} : ` +
-            'il ne s approuve pas deux fois.',
+          `Count ${count.reference} is already ${count.status.toLowerCase()}: ` +
+            'it cannot be approved twice.',
         );
       }
 
@@ -189,12 +189,12 @@ countsRouter.post(
         const given = body.lines.find((l) => l.skuId === d.skuId);
         if (!given) {
           throw unprocessable(
-            `${d.code} : ecart de ${d.difference} piece(s) sans motif. ` +
-              'Chaque ecart doit porter un motif (R25, regle 9).',
+            `${d.code}: difference of ${d.difference} piece(s) without a reason. ` +
+              'Every difference needs a reason (R25, rule 9).',
           );
         }
         if (given.reason === 'OTHER' && !given.note) {
-          throw unprocessable(`${d.code} : le motif "OTHER" exige une note (regle 9).`);
+          throw unprocessable(`${d.code}: reason "OTHER" requires a note (rule 9).`);
         }
       }
 

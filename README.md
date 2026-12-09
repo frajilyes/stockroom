@@ -77,54 +77,53 @@ export default defineConfig([
 
 ```
 
-## Services locaux (PostgreSQL + Redis)
+## Local services (PostgreSQL + Redis)
 
-PostgreSQL et Redis tournent en local via Docker Compose (`docker-compose.yml`).
+PostgreSQL and Redis run locally through Docker Compose (`docker-compose.yml`).
 
-### Demarrage
+### Starting
 
 ```bash
-cp .env.example .env   # une seule fois, puis ajuster si besoin
+cp .env.example .env   # once, then adjust if needed
 npm run db:up          # docker compose up -d
 ```
 
-Docker Desktop doit etre lance. Les services exposent :
+Docker Desktop must be running. The services expose:
 
-| Service    | Image             | Port hote (defaut) | Port dans le conteneur |
-| ---------- | ----------------- | ------------------ | ---------------------- |
-| PostgreSQL | postgres:18-alpine | `5432`            | `5432`                 |
-| Redis      | redis:8-alpine     | `6379`            | `6379`                 |
+| Service    | Image              | Host port (default) | Container port |
+| ---------- | ------------------ | ------------------- | -------------- |
+| PostgreSQL | postgres:18-alpine | `5432`              | `5432`         |
+| Redis      | redis:8-alpine     | `6379`              | `6379`         |
 
-Les ports, le nom de base, l'utilisateur et le mot de passe viennent de `.env`
-(voir `.env.example`). Si un port est deja occupe sur la machine, il suffit de
-changer `POSTGRES_PORT` / `REDIS_PORT` dans `.env` — aucune modification du
-`docker-compose.yml` n'est necessaire.
+Ports, database name, user and password come from `.env` (see `.env.example`).
+If a port is already taken on the machine, change `POSTGRES_PORT` /
+`REDIS_PORT` in `.env` — `docker-compose.yml` does not need to change.
 
-### Commandes utiles
-
-### Commandes utiles
+### Useful commands
 
 ```bash
-npm run api:start   # API sur http://localhost:3001/api/v1
-npm run api:dev     # idem, avec rechargement
-npm run api:check   # 51 controles de bout en bout sur l API
+npm run api:start   # API on http://localhost:3001/api/v1
+npm run api:dev     # same, with reload
+npm run api:check   # 51 end-to-end checks against the API
+npm run worker      # BullMQ worker for the stock load
+npm run load:queue  # queue a stock load and wait for its report
 
-npm run db:up        # demarrer les services et attendre qu'ils soient prets
-npm run db:down      # arreter (les donnees sont conservees)
-npm run db:logs      # suivre les logs des deux services
-npm run db:psql      # console psql dans le conteneur
-npm run db:redis     # redis-cli dans le conteneur
+npm run db:up        # start the services and wait until they are ready
+npm run db:down      # stop (data is kept)
+npm run db:logs      # follow the logs of both services
+npm run db:psql      # psql console in the container
+npm run db:redis     # redis-cli in the container
 
-npm run db:migrate   # creer/appliquer une migration depuis schema.prisma
-npm run db:deploy    # appliquer les migrations existantes (CI, autre poste)
-npm run db:seed      # referentiels Kashvi : sites, comptes, saisons...
-npm run db:load      # catalogue et stock d'ouverture, depuis le fichier client
-npm run db:check     # verifier le grand livre (transaction annulee)
-npm run db:studio    # explorer la base dans le navigateur
-npm run db:reset     # TOUT effacer, remigrer, re-semer, recharger
+npm run db:migrate   # create/apply a migration from schema.prisma
+npm run db:deploy    # apply existing migrations (CI, another machine)
+npm run db:seed      # Kashvi reference data: sites, accounts, seasons...
+npm run db:load      # catalog and opening stock, from the client file
+npm run db:check     # check the ledger (transaction rolled back)
+npm run db:studio    # browse the database in the browser
+npm run db:reset     # wipe EVERYTHING, migrate, seed and load again
 ```
 
-### Premiere installation
+### First install
 
 ```bash
 cp .env.example .env
@@ -135,47 +134,46 @@ npm run db:seed
 npm run db:load
 ```
 
-### Donnees
+### Data
 
-- Les donnees sont persistees dans les volumes Docker `stockroom_postgres-data`
-  et `stockroom_redis-data` : un `db:down` ou un redemarrage de la machine ne
-  les perd pas. Seul `db:reset` les efface.
-- Le schema est cree par **Prisma Migrate**, pas par un script d'init Docker.
-- Redis est lance avec `--appendonly yes` (persistance sur disque).
+- Data is persisted in the Docker volumes `stockroom_postgres-data` and
+  `stockroom_redis-data`: `db:down` or a machine restart does not lose it.
+  Only `db:reset` wipes it.
+- The schema is created by **Prisma Migrate**, not by a Docker init script.
+- Redis runs with `--appendonly yes` (persisted to disk).
 
-## Le projet
+## The project
 
-Systeme de controle de stock pour **Kashvi Apparel Retail** (Indore), d'apres le
-BRD `LV/DEL/BRD/2026-115 v1.0` (`docs/Kashvi-BRD-v1.0.pdf`). Sept sites : cinq
-magasins a Indore, le magasin d'usine de Dewas Naka, l'entrepot de Palda.
+Stock control system for **Kashvi Apparel Retail** (Indore), based on the BRD
+`LV/DEL/BRD/2026-115 v1.0` (`docs/Kashvi-BRD-v1.0.pdf`). Seven sites: five
+stores in Indore, the Dewas Naka factory outlet, and the Palda godown.
 
-Etat de la base apres `db:seed` + `db:load` :
+Database state after `db:seed` + `db:load`:
 
 | | |
 | - | - |
-| Styles | 1 144 |
-| Style-couleurs | 2 386 |
-| SKU (style x couleur x taille) | 4 798 |
-| Pieces en stock | 132 005 sur 7 sites |
-| Ecritures au grand livre | 25 615 |
+| Styles | 1,144 |
+| Style-colors | 2,386 |
+| SKUs (style x color x size) | 4,798 |
+| Pieces in stock | 132,005 across 7 sites |
+| Ledger entries | 25,615 |
 
 ### Documentation
 
-- [`docs/api.md`](docs/api.md) — l API des mouvements de stock : adresses,
-  roles, regles refusees
-- [`docs/modele-donnees.md`](docs/modele-donnees.md) — le modele : styles,
-  couleurs, tailles, sites, utilisateurs, documents de travail
-- [`docs/grand-livre.md`](docs/grand-livre.md) — le journal de stock en ajout
-  seul, le stock jamais negatif, le calcul du stock
-- [`docs/chargement-donnees.md`](docs/chargement-donnees.md) — le fichier
-  client, les regles de nettoyage, le rapport ligne par ligne
-- [`docs/journal-decisions.md`](docs/journal-decisions.md) — decisions prises et
-  questions en attente chez le client
-- [`docs/equipe-phase-1.md`](docs/equipe-phase-1.md) — roles et repartition des
-  modules
+- [`docs/api.md`](docs/api.md) — the stock movement API: routes, roles,
+  refused rules
+- [`docs/data-model.md`](docs/data-model.md) — the model: styles, colors,
+  sizes, sites, users, working documents
+- [`docs/ledger.md`](docs/ledger.md) — the append-only stock ledger, stock that
+  never goes negative, how stock is computed
+- [`docs/data-loading.md`](docs/data-loading.md) — the client file, the
+  cleaning rules, the row-by-row report, the BullMQ job
+- [`docs/decision-log.md`](docs/decision-log.md) — decisions taken and
+  questions waiting on the client
+- [`docs/team-phase-1.md`](docs/team-phase-1.md) — roles and module split
 
-Le schema vit dans [`prisma/schema.prisma`](prisma/schema.prisma) : c'est la
-source de verite. Ce que Prisma ne sait pas exprimer (journal en ajout seul,
-stock jamais negatif, vues de calcul) est ecrit en SQL dans les migrations.
-Depuis Prisma 7, l'URL de connexion est dans
-[`prisma.config.ts`](prisma.config.ts), qui lit `DATABASE_URL` du `.env`.
+The schema lives in [`prisma/schema.prisma`](prisma/schema.prisma): it is the
+source of truth. What Prisma cannot express (append-only ledger, stock that
+never goes negative, computed views) is written in SQL in the migrations.
+Since Prisma 7, the connection URL is in [`prisma.config.ts`](prisma.config.ts),
+which reads `DATABASE_URL` from `.env`.

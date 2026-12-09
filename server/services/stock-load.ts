@@ -141,9 +141,9 @@ export function readStockFile(file = DEFAULT_STOCK_FILE): StockFile {
 }
 
 export const OUTCOME_LABEL: Record<Outcome, string> = {
-  LOADED: 'CHARGEE',
-  FIXED: 'CORRIGEE',
-  SKIPPED: 'IGNOREE',
+  LOADED: 'LOADED',
+  FIXED: 'FIXED',
+  SKIPPED: 'SKIPPED',
 };
 
 export interface ReportRow {
@@ -161,7 +161,7 @@ const cell = (v: unknown) => {
 };
 
 export function reportCsv(columns: string[], rows: ReportRow[]) {
-  const head = ['LIGNE', 'STATUT', ...columns, 'SKU', 'CORRECTIONS'];
+  const head = ['ROW', 'STATUS', ...columns, 'SKU', 'FIXES'];
   const lines = rows.map((r) => [
     r.rowNumber,
     OUTCOME_LABEL[r.outcome],
@@ -202,11 +202,11 @@ export async function loadStockDump(file = DEFAULT_STOCK_FILE, hooks: LoadHooks 
 
   const src = readStockFile(file);
   const { filePath, fileHash, documentRef, rows } = src;
-  await log(`Fichier ${src.fileName} : ${rows.length} lignes de donnees, empreinte ${fileHash.slice(0, 8)}`);
+  await log(`File ${src.fileName}: ${rows.length} data rows, fingerprint ${fileHash.slice(0, 8)}`);
   await progress(5);
 
   const company = await prisma.company.findUnique({ where: { code: COMPANY_CODE } });
-  if (!company) throw new Error(`Entreprise ${COMPANY_CODE} absente : lancer d'abord npm run db:seed`);
+  if (!company) throw new Error(`Company ${COMPANY_CODE} is missing: run npm run db:seed first`);
   const companyId = company.id;
 
   const byCode = <T extends { code: string; id: string }>(list: T[]) =>
@@ -223,7 +223,7 @@ export async function loadStockDump(file = DEFAULT_STOCK_FILE, hooks: LoadHooks 
   });
 
   for (const code of SITE_COLUMNS) {
-    if (!sites.has(code)) throw new Error(`Site ${code} absent : lancer npm run db:seed`);
+    if (!sites.has(code)) throw new Error(`Site ${code} is missing: run npm run db:seed`);
   }
   const parsed: ParsedRow[] = [];
   const styleAgg = new Map<string, {
@@ -250,78 +250,78 @@ export async function loadStockDump(file = DEFAULT_STOCK_FILE, hooks: LoadHooks 
 
     const { code: styleCode, sizeSuffix } = parseStyleCode(raw.STYLE_CD);
     if (!styleCode) {
-      parsed.push({ rowNumber, raw, outcome: 'SKIPPED', messages: ['code style illisible'], styleCode: null, colorCode: null, sizeCode: null, skuCode: null, quantities: {} });
+      parsed.push({ rowNumber, raw, outcome: 'SKIPPED', messages: ['unreadable style code'], styleCode: null, colorCode: null, sizeCode: null, skuCode: null, quantities: {} });
       continue;
     }
     if (String(raw.STYLE_CD ?? '').toUpperCase().trim() !== styleCode) {
-      messages.push(`code style normalise : "${String(raw.STYLE_CD).trim()}" -> ${styleCode}`);
+      messages.push(`style code normalized: "${String(raw.STYLE_CD).trim()}" -> ${styleCode}`);
     }
 
     const rawSize = up(raw.SZ);
     let sizeCode = SIZE_MAP[rawSize] ?? null;
     if (!rawSize && sizeSuffix) {
       sizeCode = SIZE_MAP[up(sizeSuffix)] ?? null;
-      if (sizeCode) fix(`taille absente de la colonne SZ, deduite du code style : ${sizeCode}`);
+      if (sizeCode) fix(`size missing from column SZ, taken from the style code: ${sizeCode}`);
     }
     if (!sizeCode) {
-      parsed.push({ rowNumber, raw, outcome: 'SKIPPED', messages: [...messages, `taille illisible : "${raw.SZ ?? ''}"`], styleCode, colorCode: null, sizeCode: null, skuCode: null, quantities: {} });
+      parsed.push({ rowNumber, raw, outcome: 'SKIPPED', messages: [...messages, `unreadable size: "${raw.SZ ?? ''}"`], styleCode, colorCode: null, sizeCode: null, skuCode: null, quantities: {} });
       continue;
     }
     if (rawSize && SIZE_MAP[rawSize] && rawSize !== sizeCode) {
-      messages.push(`taille normalisee : ${rawSize} -> ${sizeCode}`);
+      messages.push(`size normalized: ${rawSize} -> ${sizeCode}`);
     }
 
     const rawColor = up(raw.CLR);
     let colorCode: string;
     if (!rawColor) {
       colorCode = 'UNSPEC';
-      fix('couleur absente du fichier : rattachee a "Couleur non precisee"');
+      fix('color missing from the file: assigned to "Color not specified"');
     } else if (COLOR_MAP[rawColor]) {
       colorCode = COLOR_MAP[rawColor];
       if (rawColor !== colorCode.replace('_', ' ')) {
-        messages.push(`couleur normalisee : "${raw.CLR}" -> ${colorCode}`);
+        messages.push(`color normalized: "${raw.CLR}" -> ${colorCode}`);
       }
     } else {
-      parsed.push({ rowNumber, raw, outcome: 'SKIPPED', messages: [...messages, `couleur inconnue : "${raw.CLR}"`], styleCode, colorCode: null, sizeCode, skuCode: null, quantities: {} });
+      parsed.push({ rowNumber, raw, outcome: 'SKIPPED', messages: [...messages, `unknown color: "${raw.CLR}"`], styleCode, colorCode: null, sizeCode, skuCode: null, quantities: {} });
       continue;
     }
 
     const rawSeason = up(raw.SEASON);
     let seasonCode: string | null = null;
-    if (!rawSeason) fix('saison absente : anciennete non calculable pour ce style');
+    if (!rawSeason) fix('season missing: ageing cannot be computed for this style');
     else {
       seasonCode = SEASON_MAP[rawSeason] ?? null;
-      if (!seasonCode) fix(`saison inconnue : "${raw.SEASON}" ignoree`);
-      else if (rawSeason !== seasonCode) messages.push(`saison normalisee : "${raw.SEASON}" -> ${seasonCode}`);
+      if (!seasonCode) fix(`unknown season: "${raw.SEASON}" ignored`);
+      else if (rawSeason !== seasonCode) messages.push(`season normalized: "${raw.SEASON}" -> ${seasonCode}`);
     }
 
     const rawSupplier = up(raw.SUPP);
     let supplierCode: string | null = null;
     if (rawSupplier) {
       supplierCode = SUPPLIER_MAP[rawSupplier] ?? null;
-      if (!supplierCode) fix(`fournisseur inconnu : "${raw.SUPP}" ignore`);
-      else if (rawSupplier !== supplierCode) messages.push(`fournisseur normalise : "${raw.SUPP}" -> ${supplierCode}`);
+      if (!supplierCode) fix(`unknown supplier: "${raw.SUPP}" ignored`);
+      else if (rawSupplier !== supplierCode) messages.push(`supplier normalized: "${raw.SUPP}" -> ${supplierCode}`);
     }
 
     const mrp = parseMrp(raw.MRP);
-    if (mrp.cleaned && mrp.value !== null) messages.push(`MRP nettoye : "${raw.MRP}" -> ${mrp.value}`);
-    if (mrp.value === null) fix(`MRP absent ou nul : valeur non chargee ("${raw.MRP ?? ''}")`);
+    if (mrp.cleaned && mrp.value !== null) messages.push(`MRP cleaned: "${raw.MRP}" -> ${mrp.value}`);
+    if (mrp.value === null) fix(`MRP missing or zero: value not loaded ("${raw.MRP ?? ''}")`);
 
     const receipt = parseReceiptDate(raw.RCPT_DT);
-    if (!receipt) fix(`date de premiere reception absente ou illisible ("${raw.RCPT_DT ?? ''}")`);
+    if (!receipt) fix(`first receipt date missing or unreadable ("${raw.RCPT_DT ?? ''}")`);
 
     const quantities: Record<string, number> = {};
     for (const col of SITE_COLUMNS) {
       const q = parseQuantity(raw[col]);
       if (q.wasNegative) {
         negativeCells++;
-        fix(`quantite negative en ${col} ("${raw[col]}") ramenee a 0 : le stock ne peut pas etre negatif`);
+        fix(`negative quantity in ${col} ("${raw[col]}") set to 0: stock cannot be negative`);
       }
       quantities[col] = q.value;
     }
     godownPieces += quantities.GDN;
     if (SITE_COLUMNS.every((c) => quantities[c] === 0)) {
-      messages.push('aucun stock sur aucun site : le SKU est cree sans mouvement');
+      messages.push('no stock on any site: the SKU is created without a movement');
     }
 
     const skuCode = `${styleCode}-${colorCode}-${sizeCode}`;
@@ -349,7 +349,7 @@ export async function loadStockDump(file = DEFAULT_STOCK_FILE, hooks: LoadHooks 
     if (existing) {
       for (const col of SITE_COLUMNS) existing.quantities[col] += quantities[col];
       existing.rowNumbers.push(rowNumber);
-      fix(`ligne fusionnee avec la ligne ${existing.rowNumbers[0]} : meme style, couleur et taille`);
+      fix(`row merged with row ${existing.rowNumbers[0]}: same style, color and size`);
     } else {
       skuAgg.set(skuKey, { styleCode, colorCode, sizeCode, quantities: { ...quantities }, rowNumbers: [rowNumber] });
     }
@@ -414,7 +414,7 @@ export async function loadStockDump(file = DEFAULT_STOCK_FILE, hooks: LoadHooks 
       .map((s) => [s.code, s.id]),
   );
 
-  await log(`Catalogue : ${styleIds.size} styles, ${styleColorIds.size} style-couleurs, ${skuIds.size} SKU`);
+  await log(`Catalog: ${styleIds.size} styles, ${styleColorIds.size} style-colors, ${skuIds.size} SKUs`);
   await progress(50);
 
   const toWrite: { skuId: string; siteId: string; quantity: number; occurredAt: Date }[] = [];
@@ -429,7 +429,7 @@ export async function loadStockDump(file = DEFAULT_STOCK_FILE, hooks: LoadHooks 
     }
   }
 
-  const note = `Stock d'ouverture charge depuis ${basename(filePath)}`;
+  const note = `Opening stock loaded from ${basename(filePath)}`;
   const written = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${documentRef}))`;
     const already = await tx.stockMovement.count({ where: { companyId, documentRef } });
@@ -452,8 +452,8 @@ export async function loadStockDump(file = DEFAULT_STOCK_FILE, hooks: LoadHooks 
   }, { timeout: 300_000, maxWait: 60_000 });
 
   await log(written > 0
-    ? `Stock d'ouverture : ${written} ecritures au grand livre sous ${documentRef}`
-    : `Stock d'ouverture : deja present sous ${documentRef}, rien n'est reecrit`);
+    ? `Opening stock: ${written} ledger entries under ${documentRef}`
+    : `Opening stock: already present under ${documentRef}, nothing rewritten`);
   await progress(75);
 
   const ledger = await prisma.stockMovement.aggregate({
@@ -476,8 +476,8 @@ export async function loadStockDump(file = DEFAULT_STOCK_FILE, hooks: LoadHooks 
     negativeCellsClamped: negativeCells,
     godownPiecesTakenAtFaceValue: godownPieces,
     openPoints: [
-      'BRD point 5 : les quantites de l entrepot (colonne GDN) sont chargees comme des pieces. Si certaines sont des sets, elles devront etre corrigees par ajustement.',
-      'BRD point 6 : les tailles lettres et les tailles chiffrees restent distinctes.',
+      'BRD point 5: godown quantities (column GDN) are loaded as pieces. If some are sets, they must be corrected by adjustment.',
+      'BRD point 6: letter sizes and numeric sizes stay separate.',
     ],
   };
 
@@ -533,10 +533,10 @@ export async function loadStockDump(file = DEFAULT_STOCK_FILE, hooks: LoadHooks 
     rowNumber: p.rowNumber, outcome: p.outcome, skuCode: p.skuCode, messages: p.messages, raw: src.display[p.rowNumber - 2],
   }));
   mkdirSync(REPORT_DIR, { recursive: true });
-  const reportPath = join(REPORT_DIR, `rapport-${src.fileName.replace(/\.[^.]+$/, '')}-${fileHash.slice(0, 8)}.csv`);
+  const reportPath = join(REPORT_DIR, `report-${src.fileName.replace(/\.[^.]+$/, '')}-${fileHash.slice(0, 8)}.csv`);
   writeFileSync(reportPath, reportCsv(src.columns, reportRows));
 
-  await log(`Rapport : ${parsed.length} lignes (${counts.LOADED} chargees, ${counts.FIXED} corrigees, ${counts.SKIPPED} ignorees) -> ${reportPath}`);
+  await log(`Report: ${parsed.length} rows (${counts.LOADED} loaded, ${counts.FIXED} fixed, ${counts.SKIPPED} skipped) -> ${reportPath}`);
   await progress(100);
 
   return {

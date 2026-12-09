@@ -3,8 +3,8 @@ import { DEFAULT_STOCK_FILE, loadStockDump } from '../server/services/stock-load
 
 loadStockDump(process.argv[2] ?? DEFAULT_STOCK_FILE, { log: (m) => console.log(m) })
   .then(async (r) => {
-    console.log(`\nlignes ${r.rowCount} : ${r.counts.LOADED} chargees, ${r.counts.FIXED} corrigees, ${r.counts.SKIPPED} ignorees`);
-    console.log(`rapport : ${r.reportPath}`);
+    console.log(`\n${r.rowCount} rows: ${r.counts.LOADED} loaded, ${r.counts.FIXED} fixed, ${r.counts.SKIPPED} skipped`);
+    console.log(`report: ${r.reportPath}`);
     await prisma.$disconnect();
   })
   .catch(async (error) => {

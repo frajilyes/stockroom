@@ -20,13 +20,13 @@ const env = readEnv();
 const files = process.argv.slice(2).map((f) => resolve(root, f));
 
 if (!files.length) {
-  console.error('Usage : node scripts/db-sql.mjs <fichier.sql> [autre.sql ...]');
+  console.error('Usage: node scripts/db-sql.mjs <file.sql> [other.sql ...]');
   process.exit(1);
 }
 
 for (const file of files) {
   if (!existsSync(file)) {
-    console.error(`Fichier introuvable : ${file}`);
+    console.error(`File not found: ${file}`);
     process.exit(1);
   }
 }
@@ -46,13 +46,13 @@ for (const file of files) {
   );
 
   if (result.error) {
-    console.error(`Echec du lancement de docker : ${result.error.message}`);
+    console.error(`Could not start docker: ${result.error.message}`);
     process.exit(1);
   }
   if (result.status !== 0) {
-    console.error(`\nEchec sur ${file} (code ${result.status}).`);
+    console.error(`\nFailed on ${file} (code ${result.status}).`);
     process.exit(result.status ?? 1);
   }
 }
 
-process.stdout.write('\nTermine.\n');
+process.stdout.write('\nDone.\n');

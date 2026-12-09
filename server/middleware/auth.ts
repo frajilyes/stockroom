@@ -13,28 +13,28 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
     const header = req.header('authorization') ?? '';
     const [scheme, token] = header.split(' ');
     if (scheme?.toLowerCase() !== 'bearer' || !token) {
-      throw new HttpError(401, 'Jeton absent');
+      throw new HttpError(401, 'Missing token');
     }
     req.user = await readToken(token);
     next();
   } catch (error) {
-    next(error instanceof HttpError ? error : new HttpError(401, 'Jeton invalide'));
+    next(error instanceof HttpError ? error : new HttpError(401, 'Invalid token'));
   }
 }
 
 export const requireRole =
   (...roles: string[]) =>
   (req: Request, _res: Response, next: NextFunction) => {
-    if (!req.user) return next(new HttpError(401, 'Non authentifie'));
+    if (!req.user) return next(new HttpError(401, 'Not authenticated'));
     if (!roles.includes(req.user.role)) {
-      return next(forbidden(`Ce role (${req.user.role}) ne peut pas faire cette operation`));
+      return next(forbidden(`This role (${req.user.role}) cannot perform this operation`));
     }
     next();
   };
 
 export function assertSiteAccess(req: Request, siteId: string) {
-  if (!req.user) throw new HttpError(401, 'Non authentifie');
+  if (!req.user) throw new HttpError(401, 'Not authenticated');
   if (!req.user.siteIds.includes(siteId)) {
-    throw forbidden("Vous n'etes pas rattache a ce site");
+    throw forbidden('You are not assigned to this site');
   }
 }

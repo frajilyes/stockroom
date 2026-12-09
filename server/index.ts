@@ -5,8 +5,8 @@ import { prisma } from '../prisma/client.js';
 const app = createApp();
 
 const server = app.listen(env.port, () => {
-  console.log(`API StockRoom sur http://localhost:${env.port}/api/v1`);
-  console.log(`Sante : http://localhost:${env.port}/api/v1/health`);
+  console.log(`StockRoom API on http://localhost:${env.port}/api/v1`);
+  console.log(`Health: http://localhost:${env.port}/api/v1/health`);
 });
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

@@ -39,117 +39,117 @@ BEGIN
 
   SELECT count(*) INTO v_n FROM stock_movement WHERE sku_id = v_sku;
   IF v_n <> 4 THEN
-    RAISE EXCEPTION 'ECHEC 1 : 4 ecritures attendues, % trouvees.', v_n;
+    RAISE EXCEPTION 'FAIL 1: 4 entries expected, % found.', v_n;
   END IF;
 
   SELECT quantity INTO v_qte FROM stock_on_hand WHERE sku_id = v_sku AND site_id = v_gdn;
   IF v_qte <> 68 THEN
-    RAISE EXCEPTION 'ECHEC 2a : entrepot attendu 68 (100 - 30 - 2), obtenu %.', v_qte;
+    RAISE EXCEPTION 'FAIL 2a: godown expected 68 (100 - 30 - 2), got %.', v_qte;
   END IF;
   SELECT quantity INTO v_qte FROM stock_on_hand WHERE sku_id = v_sku AND site_id = v_store;
   IF v_qte <> 30 THEN
-    RAISE EXCEPTION 'ECHEC 2b : magasin attendu 30, obtenu %.', v_qte;
+    RAISE EXCEPTION 'FAIL 2b: store expected 30, got %.', v_qte;
   END IF;
   SELECT quantity INTO v_qte FROM stock_on_hand_by_sku WHERE sku_id = v_sku;
   IF v_qte <> 98 THEN
-    RAISE EXCEPTION 'ECHEC 2c : total attendu 98, obtenu %.', v_qte;
+    RAISE EXCEPTION 'FAIL 2c: total expected 98, got %.', v_qte;
   END IF;
 
   PERFORM 1 FROM stock_on_hand_detail
     WHERE sku_id = v_sku AND site_code = 'GDN' AND style_code = 'KRT-9999'
       AND color_code = 'MAROON' AND size_code = 'M' AND mrp = 1299;
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'ECHEC 2d : stock_on_hand_detail n''expose pas style/couleur/taille/MRP.';
+    RAISE EXCEPTION 'FAIL 2d: stock_on_hand_detail does not expose style/color/size/MRP.';
   END IF;
 
   v_refus := false;
   BEGIN UPDATE stock_movement SET quantity = 999 WHERE id = v_open;
   EXCEPTION WHEN others THEN v_refus := true; END;
-  IF NOT v_refus THEN RAISE EXCEPTION 'ECHEC 3 : UPDATE accepte sur stock_movement.'; END IF;
+  IF NOT v_refus THEN RAISE EXCEPTION 'FAIL 3: UPDATE accepted on stock_movement.'; END IF;
 
   v_refus := false;
   BEGIN DELETE FROM stock_movement WHERE id = v_open;
   EXCEPTION WHEN others THEN v_refus := true; END;
-  IF NOT v_refus THEN RAISE EXCEPTION 'ECHEC 4 : DELETE accepte sur stock_movement.'; END IF;
+  IF NOT v_refus THEN RAISE EXCEPTION 'FAIL 4: DELETE accepted on stock_movement.'; END IF;
 
   v_refus := false;
   BEGIN PERFORM record_stock_movement(v_sku, v_store, 'SOLD', -31, 'VTE-CHK');
   EXCEPTION WHEN others THEN v_refus := true; END;
   IF NOT v_refus THEN
-    RAISE EXCEPTION 'ECHEC 5a : une sortie de 31 sur un stock de 30 a ete acceptee.';
+    RAISE EXCEPTION 'FAIL 5a: taking 31 out of a stock of 30 was accepted.';
   END IF;
   PERFORM record_stock_movement(v_sku, v_store, 'SOLD', -30, 'VTE-CHK');
   IF stock_now(v_sku, v_store) <> 0 THEN
-    RAISE EXCEPTION 'ECHEC 5b : stock magasin attendu 0, obtenu %.', stock_now(v_sku, v_store);
+    RAISE EXCEPTION 'FAIL 5b: store stock expected 0, got %.', stock_now(v_sku, v_store);
   END IF;
 
-  PERFORM reverse_stock_movement(v_adj, 'Casse saisie par erreur');
+  PERFORM reverse_stock_movement(v_adj, 'Damage entered by mistake');
   IF stock_now(v_sku, v_gdn) <> 70 THEN
-    RAISE EXCEPTION 'ECHEC 6a : entrepot apres correction attendu 70, obtenu %.', stock_now(v_sku, v_gdn);
+    RAISE EXCEPTION 'FAIL 6a: godown after correction expected 70, got %.', stock_now(v_sku, v_gdn);
   END IF;
   v_refus := false;
   BEGIN PERFORM reverse_stock_movement(v_adj);
   EXCEPTION WHEN others THEN v_refus := true; END;
-  IF NOT v_refus THEN RAISE EXCEPTION 'ECHEC 6b : double annulation acceptee.'; END IF;
+  IF NOT v_refus THEN RAISE EXCEPTION 'FAIL 6b: double reversal accepted.'; END IF;
 
   v_refus := false;
   BEGIN PERFORM reverse_stock_movement(v_ids[2]);
   EXCEPTION WHEN others THEN v_refus := true; END;
   IF NOT v_refus THEN
-    RAISE EXCEPTION 'ECHEC 6c : annulation portant le stock sous zero acceptee.';
+    RAISE EXCEPTION 'FAIL 6c: reversal taking stock below zero accepted.';
   END IF;
 
   IF stock_at(v_sku, v_gdn, v_t0) <> 100 THEN
-    RAISE EXCEPTION 'ECHEC 7a : stock au jour 0 attendu 100, obtenu %.', stock_at(v_sku, v_gdn, v_t0);
+    RAISE EXCEPTION 'FAIL 7a: stock on day 0 expected 100, got %.', stock_at(v_sku, v_gdn, v_t0);
   END IF;
   IF stock_at(v_sku, v_gdn, v_t0 + interval '1 day') <> 70 THEN
-    RAISE EXCEPTION 'ECHEC 7b : stock au jour 1 attendu 70, obtenu %.',
+    RAISE EXCEPTION 'FAIL 7b: stock on day 1 expected 70, got %.',
       stock_at(v_sku, v_gdn, v_t0 + interval '1 day');
   END IF;
 
   v_refus := false;
   BEGIN PERFORM record_stock_movement(v_sku, v_gdn, 'RECEIPT', -5, 'GRN-CHK');
   EXCEPTION WHEN others THEN v_refus := true; END;
-  IF NOT v_refus THEN RAISE EXCEPTION 'ECHEC 8a : reception negative acceptee.'; END IF;
+  IF NOT v_refus THEN RAISE EXCEPTION 'FAIL 8a: negative receipt accepted.'; END IF;
 
   v_refus := false;
   BEGIN PERFORM record_stock_movement(v_sku, v_gdn, 'SOLD', 3, 'VTE-CHK-2');
   EXCEPTION WHEN others THEN v_refus := true; END;
-  IF NOT v_refus THEN RAISE EXCEPTION 'ECHEC 8b : vente positive acceptee.'; END IF;
+  IF NOT v_refus THEN RAISE EXCEPTION 'FAIL 8b: positive sale accepted.'; END IF;
 
   v_refus := false;
   BEGIN PERFORM record_stock_movement(v_sku, v_gdn, 'COUNT_ADJUSTMENT', 0, 'CNT-CHK-2', 'MISCOUNT');
   EXCEPTION WHEN others THEN v_refus := true; END;
-  IF NOT v_refus THEN RAISE EXCEPTION 'ECHEC 9 : mouvement de quantite 0 accepte.'; END IF;
+  IF NOT v_refus THEN RAISE EXCEPTION 'FAIL 9: zero-quantity movement accepted.'; END IF;
 
   v_refus := false;
   BEGIN PERFORM record_stock_transfer(v_sku, v_gdn, v_gdn, 5, 'TR-CHK-2');
   EXCEPTION WHEN others THEN v_refus := true; END;
-  IF NOT v_refus THEN RAISE EXCEPTION 'ECHEC 10 : transfert vers le meme site accepte.'; END IF;
+  IF NOT v_refus THEN RAISE EXCEPTION 'FAIL 10: transfer to the same site accepted.'; END IF;
 
   v_refus := false;
   BEGIN PERFORM record_stock_movement(v_sku, v_gdn, 'CORRECTION', 5, 'X-CHK');
   EXCEPTION WHEN others THEN v_refus := true; END;
   IF NOT v_refus THEN
-    RAISE EXCEPTION 'ECHEC 11 : CORRECTION ecrite hors reverse_stock_movement().';
+    RAISE EXCEPTION 'FAIL 11: CORRECTION written outside reverse_stock_movement().';
   END IF;
 
   v_refus := false;
   BEGIN PERFORM record_stock_movement(v_sku, v_gdn, 'COUNT_ADJUSTMENT', -1, 'CNT-CHK-3', 'OTHER');
   EXCEPTION WHEN others THEN v_refus := true; END;
-  IF NOT v_refus THEN RAISE EXCEPTION 'ECHEC 12a : motif OTHER accepte sans note.'; END IF;
+  IF NOT v_refus THEN RAISE EXCEPTION 'FAIL 12a: reason OTHER accepted without a note.'; END IF;
   PERFORM record_stock_movement(v_sku, v_gdn, 'COUNT_ADJUSTMENT', -1, 'CNT-CHK-4',
-                                'OTHER', 'Piece prelevee pour une vitrine');
+                                'OTHER', 'Piece taken for a window display');
 
-  INSERT INTO company (id, code, name) VALUES (gen_random_uuid(), 'CHK2', 'Autre Apparel')
+  INSERT INTO company (id, code, name) VALUES (gen_random_uuid(), 'CHK2', 'Other Apparel')
     RETURNING id INTO v_co2;
   INSERT INTO site (id, company_id, code, name, kind)
-    VALUES (gen_random_uuid(), v_co2, 'S1', 'Autre Store', 'STORE') RETURNING id INTO v_site2;
+    VALUES (gen_random_uuid(), v_co2, 'S1', 'Other Store', 'STORE') RETURNING id INTO v_site2;
   v_refus := false;
   BEGIN PERFORM record_stock_movement(v_sku, v_site2, 'OPENING', 5, 'LOAD-CHK-2');
   EXCEPTION WHEN others THEN v_refus := true; END;
   IF NOT v_refus THEN
-    RAISE EXCEPTION 'ECHEC 13 : ecriture acceptee entre le SKU d''une entreprise et le site d''une autre.';
+    RAISE EXCEPTION 'FAIL 13: entry accepted between one company''s SKU and another company''s site.';
   END IF;
 
   v_refus := false;
@@ -157,9 +157,9 @@ BEGIN
     INSERT INTO sku (id, company_id, style_color_id, size_id, code)
       VALUES (gen_random_uuid(), v_co, v_sc, v_size, 'KRT-9999-DOUBLON');
   EXCEPTION WHEN others THEN v_refus := true; END;
-  IF NOT v_refus THEN RAISE EXCEPTION 'ECHEC 14 : doublon style-couleur + taille accepte.'; END IF;
+  IF NOT v_refus THEN RAISE EXCEPTION 'FAIL 14: duplicate style-color + size accepted.'; END IF;
 
-  RAISE NOTICE 'Grand livre Kashvi : 14 verifications passees.';
+  RAISE NOTICE 'Kashvi ledger: 14 checks passed.';
 END $check$;
 
 ROLLBACK;

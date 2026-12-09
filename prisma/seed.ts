@@ -20,18 +20,18 @@ const SITES = [
 
 const USERS = [
   { email: 'nikhil.jain@kashvi.example', fullName: 'Nikhil Jain', role: 'ADMINISTRATOR', sites: 'ALL' },
-  { email: 'admin.nominee@kashvi.example', fullName: 'Administrateur (nomine)', role: 'ADMINISTRATOR', sites: 'ALL' },
+  { email: 'admin.nominee@kashvi.example', fullName: 'Administrator (nominee)', role: 'ADMINISTRATOR', sites: 'ALL' },
   { email: 'farukh.sheikh@kashvi.example', fullName: 'Farukh Sheikh', role: 'GODOWN_INCHARGE', sites: ['GDN'] },
-  { email: 'godown.assistant@kashvi.example', fullName: 'Assistant entrepot', role: 'GODOWN_INCHARGE', sites: ['GDN'] },
+  { email: 'godown.assistant@kashvi.example', fullName: 'Godown assistant', role: 'GODOWN_INCHARGE', sites: ['GDN'] },
   { email: 'pooja.solanki@kashvi.example', fullName: 'Pooja Solanki', role: 'MERCHANDISER', sites: 'ALL' },
   { email: 'merch.junior@kashvi.example', fullName: 'Merchandiser (junior)', role: 'MERCHANDISER', sites: 'ALL' },
-  { email: 'manager.s1@kashvi.example', fullName: 'Responsable Store S1', role: 'STORE_MANAGER', sites: ['S1'] },
-  { email: 'manager.s2@kashvi.example', fullName: 'Responsable Store S2', role: 'STORE_MANAGER', sites: ['S2'] },
-  { email: 'manager.s3@kashvi.example', fullName: 'Responsable Store S3', role: 'STORE_MANAGER', sites: ['S3'] },
-  { email: 'manager.s4@kashvi.example', fullName: 'Responsable Store S4', role: 'STORE_MANAGER', sites: ['S4'] },
-  { email: 'manager.s5@kashvi.example', fullName: 'Responsable Store S5', role: 'STORE_MANAGER', sites: ['S5'] },
-  { email: 'manager.out@kashvi.example', fullName: 'Responsable Dewas Naka Outlet', role: 'STORE_MANAGER', sites: ['OUT'] },
-  { email: 'vente.s1@kashvi.example', fullName: 'Personnel de vente S1', role: 'STORE_STAFF', sites: ['S1'] },
+  { email: 'manager.s1@kashvi.example', fullName: 'Manager Store S1', role: 'STORE_MANAGER', sites: ['S1'] },
+  { email: 'manager.s2@kashvi.example', fullName: 'Manager Store S2', role: 'STORE_MANAGER', sites: ['S2'] },
+  { email: 'manager.s3@kashvi.example', fullName: 'Manager Store S3', role: 'STORE_MANAGER', sites: ['S3'] },
+  { email: 'manager.s4@kashvi.example', fullName: 'Manager Store S4', role: 'STORE_MANAGER', sites: ['S4'] },
+  { email: 'manager.s5@kashvi.example', fullName: 'Manager Store S5', role: 'STORE_MANAGER', sites: ['S5'] },
+  { email: 'manager.out@kashvi.example', fullName: 'Manager Dewas Naka Outlet', role: 'STORE_MANAGER', sites: ['OUT'] },
+  { email: 'vente.s1@kashvi.example', fullName: 'Sales staff S1', role: 'STORE_STAFF', sites: ['S1'] },
   { email: 'dinesh.agrawal@kashvi.example', fullName: 'Dinesh Agrawal', role: 'VIEWER', sites: 'ALL' },
 ] as const;
 
@@ -40,8 +40,8 @@ const SEASONS = [
   { code: 'AW26', name: 'Autumn / Winter 2026', isCurrent: true },
   { code: 'SS26', name: 'Spring / Summer 2026', isCurrent: false },
   { code: 'FEST25', name: 'Festive 2025', isCurrent: false },
-  { code: 'S2024', name: 'Saison 2024', isCurrent: false },
-  { code: 'OLD', name: 'Ancienne saison, non precisee', isCurrent: false },
+  { code: 'S2024', name: 'Season 2024', isCurrent: false },
+  { code: 'OLD', name: 'Old season, not specified', isCurrent: false },
 ] as const;
 
 const SUPPLIERS = [
@@ -90,7 +90,7 @@ const COLORS = [
   { code: 'OFF_WHITE', name: 'Off White', hex: '#FAF9F6' },
   { code: 'CREAM', name: 'Cream', hex: '#FFFDD0' },
   { code: 'NAVY', name: 'Navy Blue', hex: '#000080' },
-  { code: 'UNSPEC', name: 'Couleur non precisee', hex: null },
+  { code: 'UNSPEC', name: 'Color not specified', hex: null },
 ] as const;
 
 async function main() {
@@ -176,10 +176,10 @@ async function main() {
   ]);
 
   console.log(
-    `Kashvi Apparel Retail : ${sites} sites, ${users} comptes, ${seasons} saisons, ` +
-      `${suppliers} fournisseurs, ${categories} categories, ${sizes} tailles, ${colors} couleurs.`,
+    `Kashvi Apparel Retail: ${sites} sites, ${users} accounts, ${seasons} seasons, ` +
+      `${suppliers} suppliers, ${categories} categories, ${sizes} sizes, ${colors} colors.`,
   );
-  console.log('Catalogue et stock : npm run db:load');
+  console.log('Catalog and stock: npm run db:load');
 }
 
 main()

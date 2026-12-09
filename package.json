@@ -23,7 +23,7 @@
     "db:seed": "prisma db seed",
     "db:load": "tsx scripts/load-stock-dump.ts",
     "db:studio": "prisma studio",
-    "db:check": "node scripts/db-sql.mjs prisma/checks/grand-livre.sql",
+    "db:check": "node scripts/db-sql.mjs prisma/checks/ledger.sql",
     "db:psql": "docker compose exec postgres psql -U stockroom -d stockroom",
     "db:redis": "docker compose exec redis redis-cli"
   },

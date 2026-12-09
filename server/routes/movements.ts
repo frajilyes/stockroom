@@ -16,7 +16,7 @@ const createSchema = z.object({
   skuId: z.string().uuid(),
   siteId: z.string().uuid(),
   kind: z.enum(['SOLD', 'COUNT_ADJUSTMENT']),
-  quantity: z.number().refine((n) => n !== 0, 'Une quantite nulle n est pas un mouvement.'),
+  quantity: z.number().refine((n) => n !== 0, 'A zero quantity is not a movement.'),
   reason: z.enum(REASONS).optional(),
   note: z.string().max(500).optional(),
   documentRef: z.string().max(60).optional(),
@@ -41,19 +41,19 @@ movementsRouter.post(
 
       if (body.kind === 'SOLD' && body.quantity > 0) {
         throw unprocessable(
-          'Une vente sort du stock : la quantite doit etre negative (ex. -3).',
+          'A sale takes stock out: the quantity must be negative (e.g. -3).',
         );
       }
 
       if (body.kind === 'COUNT_ADJUSTMENT') {
         if (!body.reason) {
-          throw unprocessable('Un ajustement exige un motif (regle 9).');
+          throw unprocessable('An adjustment requires a reason (rule 9).');
         }
         if (body.reason === 'OTHER' && !body.note) {
-          throw unprocessable('Le motif "OTHER" exige une note (regle 9).');
+          throw unprocessable('Reason "OTHER" requires a note (rule 9).');
         }
         if (!['STORE_MANAGER', 'GODOWN_INCHARGE', 'ADMINISTRATOR'].includes(role)) {
-          throw unprocessable('Un ajustement ne se saisit pas par le personnel de vente.');
+          throw unprocessable('Sales staff cannot enter adjustments.');
         }
         assertAdjustmentAllowed(
           role, body.quantity, sku.styleColor.mrp ? Number(sku.styleColor.mrp) : null,
@@ -102,7 +102,7 @@ movementsRouter.post(
         where: { id: movementId, companyId },
         select: { id: true, siteId: true, skuId: true },
       });
-      if (!movement) throw notFound('Mouvement');
+      if (!movement) throw notFound('Movement');
       assertSiteAccess(req, movement.siteId);
 
       const id = await reverseMovement(prisma, movementId, note ?? null, userId);

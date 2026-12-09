@@ -11,7 +11,7 @@ export class HttpError extends Error {
   }
 }
 
-export const notFound = (what: string) => new HttpError(404, `${what} introuvable`);
+export const notFound = (what: string) => new HttpError(404, `${what} not found`);
 export const forbidden = (why: string) => new HttpError(403, why);
 export const unprocessable = (why: string, details?: unknown) =>
   new HttpError(422, why, details);
@@ -39,7 +39,7 @@ function fromDatabase(error: unknown) {
   const message =
     err.meta?.driverAdapterError?.message ??
     /Message: `([^`]+)`/.exec(err.message ?? '')?.[1] ??
-    'Regle du grand livre violee';
+    'Ledger rule violated';
 
   return {
     status: known?.status ?? 422,
@@ -51,7 +51,7 @@ export function errorHandler(
   error: unknown, _req: Request, res: Response, _next: NextFunction,
 ) {
   if (error instanceof ZodError) {
-    res.status(400).json({ error: 'Requete invalide', details: error.issues });
+    res.status(400).json({ error: 'Invalid request', details: error.issues });
     return;
   }
 
@@ -67,5 +67,5 @@ export function errorHandler(
   }
 
   console.error(error);
-  res.status(500).json({ error: 'Erreur interne' });
+  res.status(500).json({ error: 'Internal error' });
 }

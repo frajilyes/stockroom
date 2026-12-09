@@ -8,7 +8,7 @@ export async function expandSets(
   db: Db,
   args: { companyId: string; styleColorId: string; sets: number; setDefinitionId?: string },
 ) {
-  if (args.sets <= 0) throw unprocessable('Le nombre de sets doit etre positif.');
+  if (args.sets <= 0) throw unprocessable('The number of sets must be positive.');
 
   const definition = await db.setDefinition.findFirst({
     where: {
@@ -20,9 +20,9 @@ export async function expandSets(
     include: { lines: { include: { size: true } } },
   });
 
-  if (!definition) throw notFound('Definition de set pour ce style-couleur');
+  if (!definition) throw notFound('Set definition for this style-color');
   if (definition.lines.length === 0) {
-    throw unprocessable(`Le set ${definition.code} n'a aucun ratio de tailles.`);
+    throw unprocessable(`Set ${definition.code} has no size ratio.`);
   }
 
   const skus = await db.sku.findMany({
@@ -35,8 +35,8 @@ export async function expandSets(
     const sku = bySize.get(line.sizeId);
     if (!sku) {
       throw unprocessable(
-        `Le set ${definition.code} contient la taille ${line.size.code}, ` +
-          'mais aucun SKU ne existe pour cette taille.',
+        `Set ${definition.code} contains size ${line.size.code}, ` +
+          'but no SKU exists for that size.',
       );
     }
     return { skuId: sku.id, skuCode: sku.code, quantity: line.quantity * args.sets };

@@ -32,7 +32,7 @@ export function createApp() {
   v1.use(importsRouter);
   app.use('/api/v1', v1);
 
-  app.use((req, _res, next) => next(new HttpError(404, `Adresse inconnue : ${req.method} ${req.path}`)));
+  app.use((req, _res, next) => next(new HttpError(404, `Unknown route: ${req.method} ${req.path}`)));
   app.use(errorHandler);
 
   return app;
