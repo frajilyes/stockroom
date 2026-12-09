@@ -16,4 +16,5 @@ export const env = {
   ),
   tokenTtl: process.env.JWT_TTL ?? '8h',
   isProduction: process.env.NODE_ENV === 'production',
+  runWorkerInApi: process.env.RUN_WORKER_IN_API === 'true' && Boolean(process.env.REDIS_URL),
 };

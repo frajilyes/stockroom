@@ -37,30 +37,5 @@ services:
         generateValue: true
       - key: JWT_TTL
         value: 8h
-
-  - type: worker
-    name: stockroom-worker-staging
-    runtime: node
-    plan: starter
-    branch: main
-    buildCommand: npm ci --include=dev && npx prisma generate
-    startCommand: npm run worker
-    envVars:
-      - key: NODE_VERSION
-        value: "24"
-      - key: NODE_ENV
-        value: production
-      - key: DATABASE_URL
-        fromDatabase:
-          name: stockroom-staging-db
-          property: connectionString
-      - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: stockroom-redis-staging
-          property: connectionString
-      - key: JWT_SECRET
-        fromService:
-          type: web
-          name: stockroom-api-staging
-          envVarKey: JWT_SECRET
+      - key: RUN_WORKER_IN_API
+        value: "true"

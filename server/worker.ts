@@ -1,28 +1,7 @@
-import { Worker } from 'bullmq';
 import { prisma } from '../prisma/client.js';
-import { redisConnection, STOCK_LOAD_QUEUE, type StockLoadData } from './jobs/queue.js';
-import { loadStockDump, type LoadResult } from './services/stock-load.js';
+import { startStockLoadWorker } from './jobs/stock-load-worker.js';
 
-const worker = new Worker<StockLoadData, LoadResult>(
-  STOCK_LOAD_QUEUE,
-  async (job) => {
-    const stamp = () => new Date().toISOString();
-    const result = await loadStockDump(job.data.file, {
-      log: async (m) => {
-        console.log(`[${stamp()}] job ${job.id}: ${m}`);
-        await job.log(m);
-      },
-      progress: (p) => job.updateProgress(p),
-    });
-    return result;
-  },
-  { connection: redisConnection(), concurrency: 1, lockDuration: 120_000 },
-);
-
-worker.on('ready', () => console.log(`BullMQ worker ready on queue "${STOCK_LOAD_QUEUE}"`));
-worker.on('completed', (job, r) =>
-  console.log(`job ${job.id} completed: ${r.rowCount} rows, ${r.counts.LOADED} loaded, ${r.counts.FIXED} fixed, ${r.counts.SKIPPED} skipped`));
-worker.on('failed', (job, err) => console.error(`job ${job?.id} failed: ${err.message}`));
+const worker = startStockLoadWorker();
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, async () => {

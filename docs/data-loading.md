@@ -26,6 +26,11 @@ npm run worker        # starts the worker (one load at a time)
 npm run load:queue    # queues a job and waits for its report
 ```
 
+With `RUN_WORKER_IN_API=true` (and `REDIS_URL` set), the API process runs the
+worker itself, so no separate service is needed. Staging on Render uses this to
+stay on the free plan; the worker then sleeps with the API after 15 minutes
+without traffic, and the next request wakes both.
+
 From the API (`ADMINISTRATOR` account):
 
 | Route | Purpose |
