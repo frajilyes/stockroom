@@ -157,13 +157,100 @@ async function main() {
     gdnM?.onHand === 12, gdnM);
   check('available = onHand while nothing is reserved', gdnM?.available === 12, gdnM);
 
+  console.log('\nPurchase orders: part receipt and over-receipt (R14, R15, R16)');
+  const xlAtGodown = async () => {
+    const g = await call('GET', `/stock?productId=${style.id}`, undefined, seller);
+    return g.data?.rows?.find((r: any) => r.sizeCode === 'XL')?.bySite?.GDN?.onHand ?? 0;
+  };
+  const xlBefore = await xlAtGodown();
+
+  const partPo = await call('POST', '/purchase-orders', {
+    reference: `PO-PART-${STAMP}`, supplierId: supplier.id, siteId: gdn.id,
+    lines: [{ skuId: skus.XL, quantityOrdered: 5 }],
+  }, godown);
+  check('an order for 5 pieces -> 201, nothing received, 5 open',
+    partPo.status === 201 && partPo.data?.totals?.ordered === 5 &&
+    partPo.data?.totals?.received === 0 && partPo.data?.totals?.open === 5,
+    partPo.data);
+
+  // R15: "Receive against a PO in one or more deliveries. Part delivery is
+  // normal." 3 of the 5 arrive; the order keeps the 2 that have not.
+  const part = await call('POST', '/receipts', {
+    reference: `GRN-PART-${STAMP}`, siteId: gdn.id, purchaseOrderId: partPo.data?.id,
+    challanNo: 'CH-PART-1',
+    lines: [{ skuId: skus.XL, quantity: 3 }],
+  }, godown);
+  check('receiving 3 of the 5 ordered -> 201 (R15)', part.status === 201, part.data);
+  check('the receipt itself says 3 pieces', part.data?.pieces === 3, part.data);
+  check('the receipt answers with 2 still open on the order',
+    part.data?.purchaseOrder?.lines?.[0]?.quantityReceived === 3 &&
+    part.data?.purchaseOrder?.lines?.[0]?.quantityOpen === 2,
+    part.data?.purchaseOrder);
+  check('and leaves the order part received (R15)',
+    part.data?.purchaseOrder?.status === 'PART_RECEIVED', part.data?.purchaseOrder);
+
+  const afterPart = await call('GET', `/purchase-orders/${partPo.data?.id}`, undefined, godown);
+  check('reading the order back shows 3 received of 5, 2 open',
+    afterPart.data?.totals?.ordered === 5 && afterPart.data?.totals?.received === 3 &&
+    afterPart.data?.totals?.open === 2,
+    afterPart.data);
+  check('the 3 pieces reached the stock of the godown',
+    (await xlAtGodown()) === xlBefore + 3, { before: xlBefore });
+
+  // R16: "Receiving more than was ordered is not allowed." 3 more pieces
+  // against the 2 still open: refused, nothing written (acceptance 5).
+  const overPart = await call('POST', '/receipts', {
+    reference: `GRN-OVER2-${STAMP}`, siteId: gdn.id, purchaseOrderId: partPo.data?.id,
+    challanNo: 'CH-PART-2',
+    lines: [{ skuId: skus.XL, quantity: 3 }],
+  }, godown);
+  check('3 more pieces against the 2 still open -> refused (R16, acceptance 5)',
+    overPart.status === 422, overPart.data);
+  check('the refusal names the SKU and what is still open',
+    typeof overPart.data?.error === 'string' &&
+    overPart.data.error.includes('XL') && overPart.data.error.includes('R16'),
+    overPart.data);
+
+  const afterOver = await call('GET', `/purchase-orders/${partPo.data?.id}`, undefined, godown);
+  check('the refused receipt changed nothing on the order',
+    afterOver.data?.totals?.received === 3 && afterOver.data?.totals?.open === 2 &&
+    afterOver.data?.status === 'PART_RECEIVED',
+    afterOver.data);
+  check('and nothing reached the stock either',
+    (await xlAtGodown()) === xlBefore + 3, { before: xlBefore });
+
+  const notOrdered = await call('POST', '/receipts', {
+    reference: `GRN-NOTORD-${STAMP}`, siteId: gdn.id, purchaseOrderId: partPo.data?.id,
+    lines: [{ skuId: skus.S, quantity: 1 }],
+  }, godown);
+  check('a SKU that is not on the order -> refused (R16)',
+    notOrdered.status === 422 && /not on purchase order/.test(notOrdered.data?.error ?? ''),
+    notOrdered.data);
+
+  const rest = await call('POST', '/receipts', {
+    reference: `GRN-REST-${STAMP}`, siteId: gdn.id, purchaseOrderId: partPo.data?.id,
+    challanNo: 'CH-PART-3',
+    lines: [{ skuId: skus.XL, quantity: 2 }],
+  }, godown);
+  check('the last 2 pieces -> 201 and the order closes (R15)',
+    rest.status === 201 && rest.data?.purchaseOrder?.status === 'CLOSED' &&
+    rest.data?.purchaseOrder?.totals?.open === 0,
+    rest.data?.purchaseOrder);
+
+  const closed = await call('POST', '/receipts', {
+    reference: `GRN-CLOSED-${STAMP}`, siteId: gdn.id, purchaseOrderId: partPo.data?.id,
+    lines: [{ skuId: skus.XL, quantity: 1 }],
+  }, godown);
+  check('a delivery against the closed order -> refused',
+    closed.status === 422, closed.data);
+
   console.log('\nTransfers (R18, R19, R20, rule 5, acceptance 6)');
   const dispatch = await call('POST', '/transfers', {
     reference: `TR-${STAMP}`, fromSiteId: gdn.id, toSiteId: s1.id, vehicleNo: 'MP09-AB-1234',
     lines: [{ skuId: skus.M, quantitySent: 5 }],
   }, godown);
-  check('dispatch -> 201 and status IN_TRANSIT',
-    dispatch.status === 201 && dispatch.data?.status === 'IN_TRANSIT', dispatch.data);
+  check('dispatch -> 201 and status DISPATCHED',
+    dispatch.status === 201 && dispatch.data?.status === 'DISPATCHED', dispatch.data);
 
   const afterDispatch = await call('GET', `/stock?productId=${style.id}`, undefined, seller);
   const rowM = afterDispatch.data?.rows?.find((r: any) => r.sizeCode === 'M');
@@ -195,6 +282,115 @@ async function main() {
   }, manager);
   check('store to store -> refused until open point 2 is decided',
     storeToStore.status === 422, storeToStore.data);
+
+  console.log('\nTransfer steps: draft, dispatched, received (R18, R19)');
+  const stockXl = async () => {
+    const g = await call('GET', `/stock?productId=${style.id}`, undefined, seller);
+    const row = g.data?.rows?.find((r: any) => r.sizeCode === 'XL');
+    return {
+      gdn: row?.bySite?.GDN?.onHand ?? 0,
+      s1: row?.bySite?.S1?.onHand ?? 0,
+      inTransit: row?.inTransit ?? 0,
+      totalInTransit: g.data?.totals?.inTransit ?? 0,
+      lines: g.data?.inTransit ?? [],
+    };
+  };
+  const start = await stockXl();
+
+  const draft = await call('POST', '/transfers', {
+    reference: `TR-DRAFT-${STAMP}`, fromSiteId: gdn.id, toSiteId: s1.id,
+    draft: true, lines: [{ skuId: skus.XL, quantitySent: 4 }],
+  }, godown);
+  check('a draft transfer -> 201 and status DRAFT',
+    draft.status === 201 && draft.data?.status === 'DRAFT', draft.data);
+  check('a draft moves nothing and is not in transit',
+    draft.data?.inTransit === 0 && draft.data?.dispatchedAt === null, draft.data);
+
+  const afterDraft = await stockXl();
+  check('the pieces are still at the godown while the transfer is a draft',
+    afterDraft.gdn === start.gdn && afterDraft.inTransit === start.inTransit,
+    afterDraft);
+
+  const receiveDraft = await call('POST', `/transfers/${draft.data?.id}/receive`, {
+    lines: [{ skuId: skus.XL, quantityReceived: 4 }],
+  }, manager);
+  check('receiving a transfer that was never dispatched -> refused (R18)',
+    receiveDraft.status === 422, receiveDraft.data);
+  check('the refusal says it has not been dispatched',
+    /has not been dispatched/.test(receiveDraft.data?.error ?? ''), receiveDraft.data);
+
+  const stillDraft = await call('GET', `/transfers/${draft.data?.id}`, undefined, godown);
+  check('after the refusal the transfer is still a draft, nothing in transit',
+    stillDraft.data?.status === 'DRAFT' && stillDraft.data?.inTransit === 0 &&
+    stillDraft.data?.received === 0,
+    stillDraft.data);
+
+  const nowDispatched = await call('POST', `/transfers/${draft.data?.id}/dispatch`, {
+    vehicleNo: 'MP09-CD-5678',
+  }, godown);
+  check('dispatching the draft -> 200 and status DISPATCHED',
+    nowDispatched.status === 200 && nowDispatched.data?.status === 'DISPATCHED',
+    nowDispatched.data);
+  check('the answer shows the 4 pieces in transit (R19)',
+    nowDispatched.data?.inTransit === 4, nowDispatched.data);
+
+  const inTransit = await stockXl();
+  check('the 4 pieces left the godown',
+    inTransit.gdn === start.gdn - 4, { before: start.gdn, after: inTransit.gdn });
+  check('they are at neither site while in transit (R19)',
+    inTransit.s1 === start.s1, { before: start.s1, after: inTransit.s1 });
+  check('the stock grid shows them in transit (R19, appendix A.3)',
+    inTransit.inTransit === start.inTransit + 4 &&
+    inTransit.totalInTransit === start.totalInTransit + 4,
+    { row: inTransit.inTransit, total: inTransit.totalInTransit });
+  check('and names the transfer carrying them',
+    inTransit.lines.some((l: any) =>
+      l.transfer === `TR-DRAFT-${STAMP}` && l.from === 'GDN' && l.to === 'S1' &&
+      l.quantity === 4),
+    inTransit.lines);
+
+  const oneTransfer = await call('GET', `/transfers/${draft.data?.id}`, undefined, godown);
+  check('GET /transfers/{id} shows the 4 in transit during the dispatched stage',
+    oneTransfer.data?.status === 'DISPATCHED' && oneTransfer.data?.inTransit === 4 &&
+    oneTransfer.data?.sent === 4 && oneTransfer.data?.received === 0,
+    oneTransfer.data);
+
+  const dispatchTwice = await call('POST', `/transfers/${draft.data?.id}/dispatch`, {}, godown);
+  check('dispatching the same transfer twice -> refused',
+    dispatchTwice.status === 409, dispatchTwice.data);
+
+  const arrived = await call('POST', `/transfers/${draft.data?.id}/receive`, {
+    lines: [{ skuId: skus.XL, quantityReceived: 4 }],
+  }, manager);
+  check('receiving the dispatched transfer -> 200 and status RECEIVED',
+    arrived.status === 200 && arrived.data?.status === 'RECEIVED', arrived.data);
+  check('all 4 arrived, no shortfall',
+    arrived.data?.received === 4 && arrived.data?.shortfall === 0, arrived.data);
+
+  const afterArrival = await stockXl();
+  check('stock in transit went down by the 4 that arrived',
+    afterArrival.inTransit === start.inTransit &&
+    afterArrival.totalInTransit === start.totalInTransit,
+    { before: inTransit.inTransit, after: afterArrival.inTransit });
+  check('and the 4 pieces are now at the store',
+    afterArrival.s1 === start.s1 + 4 && afterArrival.gdn === start.gdn - 4,
+    afterArrival);
+
+  const readBack = await call('GET', `/transfers/${draft.data?.id}`, undefined, manager);
+  check('the transfer reads back as received, nothing in transit',
+    readBack.data?.status === 'RECEIVED' && readBack.data?.inTransit === 0 &&
+    readBack.data?.received === 4,
+    readBack.data);
+
+  const receiveTwice = await call('POST', `/transfers/${draft.data?.id}/receive`, {
+    lines: [{ skuId: skus.XL, quantityReceived: 4 }],
+  }, manager);
+  check('receiving it again -> refused (acceptance 6)',
+    receiveTwice.status === 409, receiveTwice.data);
+
+  const dispatchReceived = await call('POST', `/transfers/${draft.data?.id}/dispatch`, {}, godown);
+  check('dispatching a transfer that already arrived -> refused',
+    dispatchReceived.status === 409, dispatchReceived.data);
 
   console.log('\nMovements, negative stock (R11) and correction (R10)');
   const sell = await call('POST', '/movements', {
@@ -245,14 +441,36 @@ async function main() {
   }, godown);
   check('reason OTHER without a note -> refused (rule 9)', otherNoNote.status === 422, otherNoNote.data);
 
-  console.log('\nStock count (R24, R25, rule 6, acceptance 9)');
+  console.log('\nStock count (R23 to R25, rule 6, acceptance 9)');
+  const countRef = `CNT-${STAMP}`;
   const count = await call('POST', '/counts', {
-    reference: `CNT-${STAMP}`, siteId: s1.id,
+    reference: countRef, siteId: s1.id,
     lines: [{ skuId: skus.M, countedQuantity: 8 }],
   }, seller);
-  check('count submitted -> 201', count.status === 201, count.data);
+  check('count recorded -> 201', count.status === 201, count.data);
   const leaked = JSON.stringify(count.data).includes('systemQuantity');
   check('the response does not show the system figure (R24)', !leaked, count.data);
+  check('a difference leaves the count pending approval',
+    count.data?.status === 'PENDING' && count.data?.approvalRequired === true, count.data);
+
+  const beforeApproval = await call('GET', `/stock?productId=${style.id}`, undefined, manager);
+  const pendingM = beforeApproval.data?.rows?.find((r: any) => r.sizeCode === 'M')?.bySite?.S1;
+  check('a pending count moves no stock (still 3)', pendingM?.onHand === 3, pendingM);
+
+  const pendingLedger = await call('GET', `/movements?documentRef=${countRef}`, undefined, admin);
+  check('a pending count writes nothing in the ledger',
+    pendingLedger.data?.count === 0, pendingLedger.data);
+
+  const earlyAdjustment = await call('POST', '/movements', {
+    skuId: skus.M, siteId: s1.id, kind: 'COUNT_ADJUSTMENT', quantity: 5,
+    reason: 'MISCOUNT', documentRef: countRef,
+  }, godown);
+  check('the ledger refuses an adjustment for a count not yet approved',
+    earlyAdjustment.status === 422, earlyAdjustment.data);
+
+  const pendingDetail = await call('GET', `/counts/${count.data?.id}`, undefined, godown);
+  check('the approver sees the difference the counter did not (+5)',
+    pendingDetail.data?.lines?.[0]?.difference === 5, pendingDetail.data);
 
   const approveSmallRole = await call('POST', `/counts/${count.data?.id}/approve`, {
     lines: [{ skuId: skus.M, reason: 'MISCOUNT' }],
@@ -268,8 +486,12 @@ async function main() {
     lines: [{ skuId: skus.M, reason: 'MISCOUNT' }],
   }, godown);
   check('approval by the godown -> 200', approved.status === 200, approved.data);
+  check('the count is approved', approved.data?.status === 'APPROVED', approved.data);
   check('the difference became a +5 adjustment',
     approved.data?.adjustments?.[0]?.difference === 5, approved.data);
+  check('the adjustment is in the ledger under the count reference',
+    (await call('GET', `/movements?documentRef=${countRef}`, undefined, admin))
+      .data?.movements?.[0]?.kind === 'COUNT_ADJUSTMENT');
 
   const approveTwice = await call('POST', `/counts/${count.data?.id}/approve`, {
     lines: [{ skuId: skus.M, reason: 'MISCOUNT' }],
@@ -278,7 +500,28 @@ async function main() {
 
   const afterCount = await call('GET', `/stock?productId=${style.id}`, undefined, manager);
   const s1M = afterCount.data?.rows?.find((r: any) => r.sizeCode === 'M')?.bySite?.S1;
-  check('the store stock follows the count (3 + 5 = 8)', s1M?.onHand === 8, s1M);
+  check('the store stock follows the approved count (3 + 5 = 8)', s1M?.onHand === 8, s1M);
+
+  const matchedRef = `CNT-OK-${STAMP}`;
+  const matched = await call('POST', '/counts', {
+    reference: matchedRef, siteId: s1.id,
+    lines: [{ skuId: skus.M, countedQuantity: 8 }],
+  }, seller);
+  check('a count that matches the system -> 201', matched.status === 201, matched.data);
+  check('it needs no approval',
+    matched.data?.status === 'MATCHED' && matched.data?.approvalRequired === false, matched.data);
+
+  const approveMatched = await call('POST', `/counts/${matched.data?.id}/approve`, {}, godown);
+  check('approving a count with no difference -> refused (422)',
+    approveMatched.status === 422, approveMatched.data);
+
+  const matchedLedger = await call('GET', `/movements?documentRef=${matchedRef}`, undefined, admin);
+  check('a count with no difference creates no adjustment',
+    matchedLedger.data?.count === 0, matchedLedger.data);
+
+  const afterMatched = await call('GET', `/stock?productId=${style.id}`, undefined, manager);
+  const matchedM = afterMatched.data?.rows?.find((r: any) => r.sizeCode === 'M')?.bySite?.S1;
+  check('the stock is untouched by it (still 8)', matchedM?.onHand === 8, matchedM);
 
   console.log('\nConcurrency (R13, acceptance 3)');
   const concurrentSku = skus.XXL;

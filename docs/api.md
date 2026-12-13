@@ -79,8 +79,13 @@ Test accounts created by `npm run db:seed`, password `SEED_PASSWORD`
 | `POST` | `/api/v1/movements/{id}/reverse` | correction by reverse entry (R10) |
 | `GET` | `/api/v1/movements` | the ledger, filterable |
 | `POST` | `/api/v1/purchase-orders` | supplier purchase order (R14) |
+| `GET` | `/api/v1/purchase-orders` | the orders of a site, or only those still open |
+| `GET` | `/api/v1/purchase-orders/{id}` | ordered, received and still open, line by line (R15) |
+| `POST` | `/api/v1/transfers/{id}/dispatch` | sends a draft transfer on its way (R18) |
 | `GET` | `/api/v1/transfers` | tracking, including what is in transit |
+| `GET` | `/api/v1/transfers/{id}` | one transfer: step, quantities, what is in transit |
 | `GET` | `/api/v1/counts/{id}` | the differences, for the approver |
+| `POST` | `/api/v1/counts/{id}/approve` | turns the differences into ledger adjustments (R25) |
 | `POST` | `/api/v1/imports/stock-dump` | queue the client file load (BullMQ), admin |
 | `GET` | `/api/v1/imports/jobs/{jobId}` | state, progress and log of a load job |
 | `GET` | `/api/v1/imports` | the company's import batches |
@@ -106,10 +111,16 @@ no site (R19).
 | Attempt | Response | Rule |
 | ------- | -------- | ---- |
 | Taking stock below zero | `422` | R11 |
-| Receiving more than the ordered quantity | `422` | R16 |
+| Receiving more than the ordered quantity | `422` | R16, acceptance 5 |
+| Receiving a SKU that is not on the purchase order | `422` | R16 |
+| Receiving against a closed or cancelled order | `422` | R15 |
+| Receiving a transfer that was never dispatched | `422` | R18 |
 | Receiving a transfer twice | `409` | acceptance 6 |
+| Dispatching a transfer that already left or arrived | `409` | R18 |
 | Closing a transfer with a shortfall > 1 per 50, without a note | `422` | rule 5 |
 | Approving a difference > 2 pieces as a store manager | `403` | rule 6, acceptance 9 |
+| Approving a count with no difference | `422` | nothing to post |
+| Posting a count's adjustment before the count is approved | `422` | R25 |
 | Approving a difference without a reason | `422` | R25 |
 | Adjustment > 20 pieces or > Rs 25,000 without being an administrator | `403` | rule 7 |
 | Reason "OTHER" without a note | `422` | rule 9 |
@@ -123,14 +134,39 @@ SQLSTATE inside a Prisma `P2010` error; the handler turns them into `422` or
 `409` with the PostgreSQL message. Without that translation, a business rule
 would come out as a `500` and the caller would think something crashed.
 
-## Two cases worth a word
+## Four cases worth a word
 
-**The two-step transfer.** `POST /transfers` only writes the outgoing side
+**The part receipt.** A supplier who was ordered 5 pieces and sends 3 is doing
+nothing wrong (R15), so the receipt is saved in full and the order keeps the 2
+that have not come. A sixth piece, on the other hand, is refused (R16): the BRD records that
+the client's merchandiser asked for a warning only and that the decision went
+the other way. Each order line therefore carries its ordered quantity and a
+running received total side by side; the route reads them behind a lock on the
+order row and a database constraint refuses the row anyway if the total ever
+passes what was ordered. Three parallel deliveries of 3 against an order for 5
+leave exactly one accepted. Details in
+[`docs/purchase-orders.md`](purchase-orders.md).
+
+**The two-step transfer.** A transfer has three steps and two moves:
+`DRAFT` → `DISPATCHED` → `RECEIVED`. Dispatch writes only the outgoing side
 (`TRANSFER_OUT`). The incoming side is written at receipt, for what
 **actually** arrived. In between, the ledger shows pieces that left without a
-counterpart: that is exactly the definition of transit (R19). A shortfall
-therefore stays in transit, visible, until someone handles it — the transfer
-stays in status `RECEIVED` instead of `CLOSED`.
+counterpart: that is exactly the definition of transit (R19), so in transit is
+computed from the ledger and never stored. Every other step change is refused —
+receiving a transfer that was never dispatched is a `422`, receiving or
+dispatching one twice a `409` — and there is no route back: a transfer sent in
+error is undone by a reverse entry (R10), not by a status change. Details in
+[`docs/transfers.md`](transfers.md).
+
+**The count that waits.** A count records what was found and moves no stock. If
+its lines agree with the system it is `MATCHED` and that is the end of it: no
+approval, no adjustment, nothing in the ledger. Any difference leaves it
+`PENDING` until an approver accepts it with a reason per line (R25, rule 9),
+and that approval is what writes one `COUNT_ADJUSTMENT` per differing line.
+Approving a count with no difference is refused, as is posting a count's
+adjustment by hand before the approval — the second one by a trigger on
+`stock_movement`, so the rule holds for any writer. Details in
+[`docs/counts.md`](counts.md).
 
 **The 50 simultaneous entries.** `record_stock_movement` takes an advisory lock
 on the (SKU, site) pair before writing and checking the balance. The check fires

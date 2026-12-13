@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../prisma/client.js';
+import type { Prisma } from '../../prisma/generated/client/client.js';
 import { assertSiteAccess, requireAuth, requireRole } from '../middleware/auth.js';
 import { HttpError, notFound, unprocessable } from '../middleware/errors.js';
 import { recordMovement } from '../services/ledger.js';
@@ -9,6 +10,37 @@ import { assertTransferRouteAllowed, shortfallNeedsNote } from '../services/rule
 
 export const transfersRouter = Router();
 
+type Tx = Prisma.TransactionClient;
+
+const transferInclude = {
+  fromSite: { select: { id: true, code: true, kind: true } },
+  toSite: { select: { id: true, code: true, kind: true } },
+  lines: { include: { sku: { select: { code: true } } } },
+} satisfies Prisma.TransferInclude;
+
+async function writeDispatchMovements(
+  tx: Tx,
+  input: {
+    lines: { skuId: string; quantity: number }[];
+    fromSiteId: string;
+    reference: string;
+    occurredAt: Date | null;
+    userId: string | null;
+  },
+) {
+  for (const line of input.lines) {
+    await recordMovement(tx, {
+      skuId: line.skuId,
+      siteId: input.fromSiteId,
+      kind: 'TRANSFER_OUT',
+      quantity: -line.quantity,
+      documentRef: input.reference,
+      occurredAt: input.occurredAt,
+      userId: input.userId,
+    });
+  }
+}
+
 const dispatchSchema = z.object({
   reference: z.string().min(1).max(40),
   fromSiteId: z.string().uuid(),
@@ -16,6 +48,7 @@ const dispatchSchema = z.object({
   vehicleNo: z.string().max(30).optional(),
   occurredAt: z.coerce.date().optional(),
   note: z.string().max(500).optional(),
+  draft: z.boolean().default(false),
   lines: z.array(z.union([
     z.object({ skuId: z.string().uuid(), quantitySent: z.number().positive() }),
     z.object({
@@ -76,6 +109,8 @@ transfersRouter.post(
       });
       if (skus.length !== lines.length) throw notFound('SKU');
 
+      const dispatchedAt = body.occurredAt ?? new Date();
+
       const transfer = await prisma.$transaction(async (tx) => {
         const created = await tx.transfer.create({
           data: {
@@ -84,8 +119,8 @@ transfersRouter.post(
             fromSiteId: body.fromSiteId,
             toSiteId: body.toSiteId,
             vehicleNo: body.vehicleNo,
-            status: 'IN_TRANSIT',
-            dispatchedAt: body.occurredAt ?? new Date(),
+            status: body.draft ? 'DRAFT' : 'DISPATCHED',
+            dispatchedAt: body.draft ? null : dispatchedAt,
             createdById: userId,
             note: body.note,
             lines: {
@@ -96,13 +131,11 @@ transfersRouter.post(
           },
         });
 
-        for (const line of lines) {
-          await recordMovement(tx, {
-            skuId: line.skuId,
-            siteId: body.fromSiteId,
-            kind: 'TRANSFER_OUT',
-            quantity: -line.quantity,
-            documentRef: body.reference,
+        if (!body.draft) {
+          await writeDispatchMovements(tx, {
+            lines,
+            fromSiteId: body.fromSiteId,
+            reference: body.reference,
             occurredAt: body.occurredAt ?? null,
             userId,
           });
@@ -111,6 +144,8 @@ transfersRouter.post(
         return created;
       });
 
+      const pieces = lines.reduce((n, l) => n + l.quantity, 0);
+
       res.status(201).json({
         id: transfer.id,
         reference: transfer.reference,
@@ -118,12 +153,89 @@ transfersRouter.post(
         from: from.code,
         to: to.code,
         vehicleNo: transfer.vehicleNo,
-        pieces: lines.reduce((n, l) => n + l.quantity, 0),
+        dispatchedAt: transfer.dispatchedAt,
+        pieces,
+        inTransit: transfer.status === 'DISPATCHED' ? pieces : 0,
         lines: lines.map((l) => ({
           sku: skus.find((s) => s.id === l.skuId)!.code,
           quantitySent: l.quantity,
           fromSets: l.fromSets ?? null,
         })),
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+const dispatchDraftSchema = z.object({
+  occurredAt: z.coerce.date().optional(),
+  vehicleNo: z.string().max(30).optional(),
+});
+
+transfersRouter.post(
+  '/transfers/:id/dispatch',
+  requireAuth,
+  requireRole('GODOWN_INCHARGE', 'STORE_MANAGER', 'ADMINISTRATOR'),
+  async (req, res, next) => {
+    try {
+      const body = dispatchDraftSchema.parse(req.body ?? {});
+      const id = z.string().uuid().parse(req.params.id);
+      const { companyId, userId } = req.user!;
+
+      const transfer = await prisma.transfer.findFirst({
+        where: { id, companyId },
+        include: transferInclude,
+      });
+      if (!transfer) throw notFound('Transfer');
+      assertSiteAccess(req, transfer.fromSite.id);
+
+      if (transfer.status !== 'DRAFT') {
+        throw new HttpError(
+          409,
+          `Transfer ${transfer.reference} is already ${transfer.status.toLowerCase()}: ` +
+            'only a draft can be dispatched.',
+        );
+      }
+
+      const lines = transfer.lines.map((l) => ({
+        skuId: l.skuId,
+        quantity: Number(l.quantitySent),
+        code: l.sku.code,
+      }));
+
+      const updated = await prisma.$transaction(async (tx) => {
+        await writeDispatchMovements(tx, {
+          lines,
+          fromSiteId: transfer.fromSiteId,
+          reference: transfer.reference,
+          occurredAt: body.occurredAt ?? null,
+          userId,
+        });
+
+        return tx.transfer.update({
+          where: { id: transfer.id },
+          data: {
+            status: 'DISPATCHED',
+            dispatchedAt: body.occurredAt ?? new Date(),
+            vehicleNo: body.vehicleNo ?? transfer.vehicleNo,
+          },
+        });
+      });
+
+      const pieces = lines.reduce((n, l) => n + l.quantity, 0);
+
+      res.json({
+        id: updated.id,
+        reference: updated.reference,
+        status: updated.status,
+        from: transfer.fromSite.code,
+        to: transfer.toSite.code,
+        vehicleNo: updated.vehicleNo,
+        dispatchedAt: updated.dispatchedAt,
+        pieces,
+        inTransit: pieces,
+        lines: lines.map((l) => ({ sku: l.code, quantitySent: l.quantity })),
       });
     } catch (error) {
       next(error);
@@ -147,20 +259,24 @@ transfersRouter.post(
   async (req, res, next) => {
     try {
       const body = receiveSchema.parse(req.body);
+      const id = z.string().uuid().parse(req.params.id);
       const { companyId, userId } = req.user!;
 
       const transfer = await prisma.transfer.findFirst({
-        where: { id: req.params.id, companyId },
-        include: {
-          lines: { include: { sku: { select: { code: true } } } },
-          fromSite: { select: { code: true } },
-          toSite: { select: { id: true, code: true } },
-        },
+        where: { id, companyId },
+        include: transferInclude,
       });
       if (!transfer) throw notFound('Transfer');
       assertSiteAccess(req, transfer.toSite.id);
 
-      if (transfer.status !== 'IN_TRANSIT') {
+      if (transfer.status === 'DRAFT') {
+        throw unprocessable(
+          `Transfer ${transfer.reference} has not been dispatched: nothing has left ` +
+            `${transfer.fromSite.code}, so nothing can arrive at ` +
+            `${transfer.toSite.code}. Dispatch it first (R18).`,
+        );
+      }
+      if (transfer.status !== 'DISPATCHED') {
         throw new HttpError(
           409,
           `Transfer ${transfer.reference} already processed (status ${transfer.status}): ` +
@@ -224,7 +340,7 @@ transfersRouter.post(
         return tx.transfer.update({
           where: { id: transfer.id },
           data: {
-            status: shortfall > 0 ? 'RECEIVED' : 'CLOSED',
+            status: 'RECEIVED',
             receivedAt: body.occurredAt ?? new Date(),
             shortfallNote: body.shortfallNote,
           },
@@ -237,9 +353,11 @@ transfersRouter.post(
         status: updated.status,
         from: transfer.fromSite.code,
         to: transfer.toSite.code,
+        receivedAt: updated.receivedAt,
         sent,
         received,
         shortfall,
+        inTransit: 0,
         shortfallNote: updated.shortfallNote,
         lines: toWrite.map((l) => ({ sku: l.code, quantityReceived: l.quantity })),
       });
@@ -249,35 +367,100 @@ transfersRouter.post(
   },
 );
 
+const listSchema = z.object({
+  status: z.enum(['DRAFT', 'DISPATCHED', 'RECEIVED']).optional(),
+  siteId: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+
 transfersRouter.get('/transfers', requireAuth, async (req, res, next) => {
   try {
+    const query = listSchema.parse(req.query);
     const { companyId } = req.user!;
-    const status = typeof req.query.status === 'string' ? req.query.status : undefined;
 
     const transfers = await prisma.transfer.findMany({
-      where: { companyId, ...(status ? { status: status as never } : {}) },
+      where: {
+        companyId,
+        status: query.status,
+        ...(query.siteId
+          ? { OR: [{ fromSiteId: query.siteId }, { toSiteId: query.siteId }] }
+          : {}),
+      },
       include: {
         fromSite: { select: { code: true } },
         toSite: { select: { code: true } },
         lines: { select: { quantitySent: true, quantityReceived: true } },
       },
-      orderBy: { dispatchedAt: 'desc' },
-      take: 50,
+      orderBy: [{ dispatchedAt: 'desc' }, { reference: 'desc' }],
+      take: query.limit,
+    });
+
+    const rows = transfers.map((t) => {
+      const sent = t.lines.reduce((n, l) => n + Number(l.quantitySent), 0);
+      const received = t.lines.reduce((n, l) => n + Number(l.quantityReceived ?? 0), 0);
+      return {
+        id: t.id,
+        reference: t.reference,
+        status: t.status,
+        from: t.fromSite.code,
+        to: t.toSite.code,
+        vehicleNo: t.vehicleNo,
+        dispatchedAt: t.dispatchedAt,
+        receivedAt: t.receivedAt,
+        sent,
+        received,
+        inTransit: t.status === 'DISPATCHED' ? sent - received : 0,
+        shortfall: t.status === 'RECEIVED' ? sent - received : 0,
+        shortfallNote: t.shortfallNote,
+      };
     });
 
     res.json({
-      count: transfers.length,
-      transfers: transfers.map((t) => {
-        const sent = t.lines.reduce((n, l) => n + Number(l.quantitySent), 0);
-        const received = t.lines.reduce((n, l) => n + Number(l.quantityReceived ?? 0), 0);
-        return {
-          id: t.id, reference: t.reference, status: t.status,
-          from: t.fromSite.code, to: t.toSite.code,
-          vehicleNo: t.vehicleNo, dispatchedAt: t.dispatchedAt, receivedAt: t.receivedAt,
-          sent, received, inTransit: t.status === 'IN_TRANSIT' ? sent - received : 0,
-          shortfallNote: t.shortfallNote,
-        };
-      }),
+      count: rows.length,
+      inTransit: rows.reduce((n, r) => n + r.inTransit, 0),
+      transfers: rows,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+transfersRouter.get('/transfers/:id', requireAuth, async (req, res, next) => {
+  try {
+    const id = z.string().uuid().parse(req.params.id);
+    const { companyId } = req.user!;
+
+    const transfer = await prisma.transfer.findFirst({
+      where: { id, companyId },
+      include: transferInclude,
+    });
+    if (!transfer) throw notFound('Transfer');
+
+    const lines = transfer.lines.map((l) => ({
+      sku: l.sku.code,
+      quantitySent: Number(l.quantitySent),
+      quantityReceived: l.quantityReceived === null ? null : Number(l.quantityReceived),
+      setsSent: l.setsSent,
+    }));
+    const sent = lines.reduce((n, l) => n + l.quantitySent, 0);
+    const received = lines.reduce((n, l) => n + (l.quantityReceived ?? 0), 0);
+
+    res.json({
+      id: transfer.id,
+      reference: transfer.reference,
+      status: transfer.status,
+      from: transfer.fromSite.code,
+      to: transfer.toSite.code,
+      vehicleNo: transfer.vehicleNo,
+      dispatchedAt: transfer.dispatchedAt,
+      receivedAt: transfer.receivedAt,
+      sent,
+      received,
+      inTransit: transfer.status === 'DISPATCHED' ? sent - received : 0,
+      shortfall: transfer.status === 'RECEIVED' ? sent - received : 0,
+      shortfallNote: transfer.shortfallNote,
+      note: transfer.note,
+      lines,
     });
   } catch (error) {
     next(error);

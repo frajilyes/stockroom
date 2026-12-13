@@ -53,10 +53,17 @@ countsRouter.post(
       });
       if (skus.length !== skuIds.length) throw notFound('SKU');
 
-      const systemQuantities = new Map<string, number>();
-      for (const id of skuIds) {
-        systemQuantities.set(id, await stockNow(prisma, id, body.siteId));
+      const lines: { skuId: string; countedQuantity: number; systemQuantity: number }[] = [];
+      for (const line of body.lines) {
+        lines.push({
+          skuId: line.skuId,
+          countedQuantity: line.countedQuantity,
+          systemQuantity: await stockNow(prisma, line.skuId, body.siteId),
+        });
       }
+
+      const differences = lines.filter((l) => l.countedQuantity !== l.systemQuantity);
+      const status = differences.length > 0 ? 'PENDING' : 'MATCHED';
 
       const count = await prisma.stockCount.create({
         data: {
@@ -64,14 +71,14 @@ countsRouter.post(
           reference: body.reference,
           siteId: body.siteId,
           rackId: body.rackId,
-          status: 'SUBMITTED',
+          status,
           createdById: userId,
           note: body.note,
           lines: {
-            create: body.lines.map((l) => ({
+            create: lines.map((l) => ({
               skuId: l.skuId,
               countedQuantity: l.countedQuantity,
-              systemQuantity: systemQuantities.get(l.skuId)!,
+              systemQuantity: l.systemQuantity,
             })),
           },
         },
@@ -82,6 +89,8 @@ countsRouter.post(
         reference: count.reference,
         site: site.code,
         status: count.status,
+        approvalRequired: count.status === 'PENDING',
+        countedAt: count.countedAt,
         lines: body.lines.map((l) => ({
           sku: skus.find((s) => s.id === l.skuId)!.code,
           countedQuantity: l.countedQuantity,
@@ -114,8 +123,8 @@ countsRouter.get(
         skuId: l.skuId,
         sku: l.sku.code,
         countedQuantity: Number(l.countedQuantity),
-        systemQuantity: l.systemQuantity === null ? null : Number(l.systemQuantity),
-        difference: Number(l.countedQuantity) - Number(l.systemQuantity ?? 0),
+        systemQuantity: Number(l.systemQuantity),
+        difference: Number(l.countedQuantity) - Number(l.systemQuantity),
         reason: l.reason,
       }));
 
@@ -125,6 +134,7 @@ countsRouter.get(
         site: count.site.code,
         rack: count.rack?.code ?? null,
         status: count.status,
+        approvalRequired: count.status === 'PENDING',
         countedAt: count.countedAt,
         approvedAt: count.approvedAt,
         totalDifference: lines.reduce((n, l) => n + Math.abs(l.difference), 0),
@@ -165,11 +175,10 @@ countsRouter.post(
 
       if (role === 'STORE_MANAGER') assertSiteAccess(req, count.site.id);
 
-      if (count.status !== 'SUBMITTED') {
+      if (count.status === 'APPROVED') {
         throw new HttpError(
           409,
-          `Count ${count.reference} is already ${count.status.toLowerCase()}: ` +
-            'it cannot be approved twice.',
+          `Count ${count.reference} is already approved: it cannot be approved twice.`,
         );
       }
 
@@ -178,9 +187,16 @@ countsRouter.post(
           lineId: l.id,
           skuId: l.skuId,
           code: l.sku.code,
-          difference: Number(l.countedQuantity) - Number(l.systemQuantity ?? 0),
+          difference: Number(l.countedQuantity) - Number(l.systemQuantity),
         }))
         .filter((l) => l.difference !== 0);
+
+      if (count.status === 'MATCHED' || differences.length === 0) {
+        throw unprocessable(
+          `Count ${count.reference} matches the system figure: there is no difference ` +
+            'to approve and no adjustment to post.',
+        );
+      }
 
       const totalDifference = differences.reduce((n, l) => n + Math.abs(l.difference), 0);
       assertCountApprovalAllowed(role, totalDifference);
@@ -199,6 +215,16 @@ countsRouter.post(
       }
 
       const movementIds = await prisma.$transaction(async (tx) => {
+        await tx.stockCount.update({
+          where: { id: count.id },
+          data: {
+            status: 'APPROVED',
+            approvedAt: new Date(),
+            approvedById: userId,
+            note: body.note ?? count.note,
+          },
+        });
+
         const ids: bigint[] = [];
         for (const d of differences) {
           const given = body.lines.find((l) => l.skuId === d.skuId)!;
@@ -219,16 +245,6 @@ countsRouter.post(
             data: { reason: given.reason, note: given.note },
           });
         }
-
-        await tx.stockCount.update({
-          where: { id: count.id },
-          data: {
-            status: 'APPROVED',
-            approvedAt: new Date(),
-            approvedById: userId,
-            note: body.note ?? count.note,
-          },
-        });
 
         return ids;
       });

@@ -402,11 +402,15 @@ model PurchaseOrder {
   @@map("purchase_order")
 }
 
+/// quantityReceived is a running total fed by validated receipt lines (R15).
+/// Still open = quantityOrdered - quantityReceived; the constraint
+/// purchase_order_line_not_over_received keeps it from going negative (R16).
 model PurchaseOrderLine {
-  id              String  @id @default(uuid()) @db.Uuid
-  purchaseOrderId String  @map("purchase_order_id") @db.Uuid
-  skuId           String  @map("sku_id") @db.Uuid
-  quantityOrdered Decimal @map("quantity_ordered") @db.Decimal(14, 3)
+  id               String  @id @default(uuid()) @db.Uuid
+  purchaseOrderId  String  @map("purchase_order_id") @db.Uuid
+  skuId            String  @map("sku_id") @db.Uuid
+  quantityOrdered  Decimal @map("quantity_ordered") @db.Decimal(14, 3)
+  quantityReceived Decimal @default(0) @map("quantity_received") @db.Decimal(14, 3)
 
   purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
   sku           Sku           @relation(fields: [skuId], references: [id])
@@ -466,10 +470,8 @@ model ReceiptLine {
 
 enum TransferStatus {
   DRAFT
-  IN_TRANSIT
+  DISPATCHED
   RECEIVED
-  CLOSED
-  CANCELLED
 
   @@map("transfer_status")
 }
@@ -514,10 +516,9 @@ model TransferLine {
 }
 
 enum CountStatus {
-  OPEN
-  SUBMITTED
+  PENDING
+  MATCHED
   APPROVED
-  REJECTED
 
   @@map("count_status")
 }
@@ -528,7 +529,7 @@ model StockCount {
   reference    String
   siteId       String      @map("site_id") @db.Uuid
   rackId       String?     @map("rack_id") @db.Uuid
-  status       CountStatus @default(OPEN)
+  status       CountStatus @default(PENDING)
   countedAt    DateTime    @default(now()) @map("counted_at") @db.Timestamptz(3)
   approvedAt   DateTime?   @map("approved_at") @db.Timestamptz(3)
   createdById  String?     @map("created_by_id") @db.Uuid
@@ -551,7 +552,7 @@ model StockCountLine {
   stockCountId    String            @map("stock_count_id") @db.Uuid
   skuId           String            @map("sku_id") @db.Uuid
   countedQuantity Decimal           @map("counted_quantity") @db.Decimal(14, 3)
-  systemQuantity  Decimal?          @map("system_quantity") @db.Decimal(14, 3)
+  systemQuantity  Decimal           @map("system_quantity") @db.Decimal(14, 3)
   reason          AdjustmentReason?
   note            String?
 

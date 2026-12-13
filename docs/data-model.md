@@ -78,8 +78,8 @@ The ~35 sales staff accounts are not created: the client supplied no names.
 | ----- | ----- | ------------ |
 | `PurchaseOrder` + `PurchaseOrderLine` | `purchase_order`, `purchase_order_line` | R14 to R16: order, partial receipt, no receipt beyond what was ordered |
 | `Receipt` + `ReceiptLine` | `receipt`, `receipt_line` | R17: challan number and season on every line |
-| `Transfer` + `TransferLine` | `transfer`, `transfer_line` | R18 to R20: dispatched then received, quantity actually arrived, shortfall note (rule 5) |
-| `StockCount` + `StockCountLine` | `stock_count`, `stock_count_line` | R23 to R25: count per rack, the counter does not see the system figure, approval with a reason |
+| `Transfer` + `TransferLine` | `transfer`, `transfer_line` | R18 to R20: three steps (draft, dispatched, received), quantity actually arrived, shortfall note (rule 5) |
+| `StockCount` + `StockCountLine` | `stock_count`, `stock_count_line` | R23 to R25: count per rack, the counter does not see the system figure, pending approval on any difference, approval with a reason |
 | `Hold` | `hold` | R31 to R33: 3-day customer hold, one 2-day extension |
 | `SetDefinition` + `SetRatioLine` | `set_definition`, `set_ratio_line` | R27 to R29: a set is a size ratio, not a stock unit (rule 1) |
 
@@ -87,8 +87,29 @@ These documents **can be changed while they are drafts**: they are intentions.
 Validating them writes to the ledger, and that entry is final. Hence two regimes
 in the same database.
 
+`PurchaseOrderLine` keeps `quantity_ordered` **and** `quantity_received` side by
+side. The received figure is a running total fed by each validated receipt line,
+so what is still open on a line is one subtraction instead of a sum over the
+receipt lines — and one row to lock when two deliveries are booked at the same
+moment (R13). The constraint `purchase_order_line_not_over_received` keeps it
+from passing the ordered quantity, which is R16. See
+[`purchase-orders.md`](purchase-orders.md).
+
+`Transfer.status` holds one of three values — `DRAFT`, `DISPATCHED`,
+`RECEIVED` — one per step of the journey, and nothing else. Stock in transit is
+**not** a fourth value: it is `quantity_sent − quantity_received` over the lines
+of dispatched transfers, derived from the ledger every time it is read. See
+[`transfers.md`](transfers.md).
+
 `StockCountLine` keeps `counted_quantity` **and** `system_quantity`: without the
 second one, frozen at submission, the difference could not be explained later.
+The difference itself is not a column — it is the subtraction, read when
+needed. `StockCount.status` follows from it: `PENDING` on any difference,
+which is the column default, `MATCHED` when the count agrees with the system
+to the piece, `APPROVED` once the differences have become
+`COUNT_ADJUSTMENT` entries in the ledger. A trigger on `stock_movement`
+refuses a count's adjustment while the count is not approved. See
+[`counts.md`](counts.md).
 
 ## Data loading
 

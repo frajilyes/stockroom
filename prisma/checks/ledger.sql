@@ -11,6 +11,9 @@ DECLARE
   v_t0      timestamptz := date_trunc('milliseconds', now()) - interval '3 days';
   v_open    bigint; v_adj   bigint; v_ids bigint[];
   v_qte     numeric; v_n bigint; v_refus boolean;
+  v_sup     uuid;  v_po     uuid;  v_pol   uuid;  v_po2 uuid;
+  v_tr      uuid;  v_tr2    uuid;  v_trl   uuid;
+  v_cnt     uuid;  v_cnt2   uuid;  v_cnt3  uuid;
 BEGIN
   INSERT INTO company (id, code, name, city) VALUES (gen_random_uuid(), 'CHK', 'Check Apparel', 'Indore')
     RETURNING id INTO v_co;
@@ -159,7 +162,149 @@ BEGIN
   EXCEPTION WHEN others THEN v_refus := true; END;
   IF NOT v_refus THEN RAISE EXCEPTION 'FAIL 14: duplicate style-color + size accepted.'; END IF;
 
-  RAISE NOTICE 'Kashvi ledger: 14 checks passed.';
+  -- 15 to 17: purchase order lines (R15, R16, acceptance 5).
+  -- The route refuses an over-receipt with a readable 422; these two checks are
+  -- on the constraint behind it, which holds for any other writer.
+  INSERT INTO supplier (id, company_id, code, name)
+    VALUES (gen_random_uuid(), v_co, 'MALWA', 'Malwa Mills') RETURNING id INTO v_sup;
+  INSERT INTO purchase_order (id, company_id, reference, supplier_id, site_id, status)
+    VALUES (gen_random_uuid(), v_co, 'PO-CHK-1', v_sup, v_gdn, 'SENT') RETURNING id INTO v_po;
+  INSERT INTO purchase_order_line (id, purchase_order_id, sku_id, quantity_ordered)
+    VALUES (gen_random_uuid(), v_po, v_sku, 5) RETURNING id INTO v_pol;
+
+  -- R15: a part delivery is normal. 3 of the 5 leaves 2 open.
+  UPDATE purchase_order_line SET quantity_received = quantity_received + 3 WHERE id = v_pol;
+  SELECT quantity_ordered - quantity_received INTO v_qte
+    FROM purchase_order_line WHERE id = v_pol;
+  IF v_qte <> 2 THEN
+    RAISE EXCEPTION 'FAIL 15: 3 received of 5 ordered leaves % open instead of 2.', v_qte;
+  END IF;
+
+  -- R16: the total received never passes the quantity ordered.
+  v_refus := false;
+  BEGIN
+    UPDATE purchase_order_line SET quantity_received = quantity_received + 3 WHERE id = v_pol;
+  EXCEPTION WHEN others THEN v_refus := true; END;
+  IF NOT v_refus THEN
+    RAISE EXCEPTION 'FAIL 16: received total accepted above the quantity ordered.';
+  END IF;
+
+  INSERT INTO purchase_order (id, company_id, reference, supplier_id, site_id, status)
+    VALUES (gen_random_uuid(), v_co, 'PO-CHK-2', v_sup, v_gdn, 'SENT') RETURNING id INTO v_po2;
+  v_refus := false;
+  BEGIN
+    INSERT INTO purchase_order_line (id, purchase_order_id, sku_id, quantity_ordered)
+      VALUES (gen_random_uuid(), v_po2, v_sku, 0);
+  EXCEPTION WHEN others THEN v_refus := true; END;
+  IF NOT v_refus THEN RAISE EXCEPTION 'FAIL 17: an order line for 0 pieces accepted.'; END IF;
+
+  v_refus := false;
+  BEGIN
+    INSERT INTO transfer (id, company_id, reference, from_site_id, to_site_id, status)
+      VALUES (gen_random_uuid(), v_co, 'TR-CHK-3', v_gdn, v_gdn, 'DRAFT');
+  EXCEPTION WHEN others THEN v_refus := true; END;
+  IF NOT v_refus THEN
+    RAISE EXCEPTION 'FAIL 18: transfer accepted from a site to itself.';
+  END IF;
+
+  v_refus := false;
+  BEGIN
+    INSERT INTO transfer (id, company_id, reference, from_site_id, to_site_id, status)
+      VALUES (gen_random_uuid(), v_co, 'TR-CHK-4', v_gdn, v_store, 'DISPATCHED');
+  EXCEPTION WHEN others THEN v_refus := true; END;
+  IF NOT v_refus THEN
+    RAISE EXCEPTION 'FAIL 19: dispatched transfer accepted without a dispatch date.';
+  END IF;
+
+  INSERT INTO transfer (id, company_id, reference, from_site_id, to_site_id,
+                        status, dispatched_at)
+    VALUES (gen_random_uuid(), v_co, 'TR-CHK-5', v_gdn, v_store, 'DISPATCHED', now())
+    RETURNING id INTO v_tr;
+  INSERT INTO transfer_line (id, transfer_id, sku_id, quantity_sent)
+    VALUES (gen_random_uuid(), v_tr, v_sku, 5) RETURNING id INTO v_trl;
+
+  v_refus := false;
+  BEGIN
+    UPDATE transfer_line SET quantity_received = 6 WHERE id = v_trl;
+  EXCEPTION WHEN others THEN v_refus := true; END;
+  IF NOT v_refus THEN
+    RAISE EXCEPTION 'FAIL 20: transfer line accepted with more received than sent.';
+  END IF;
+
+  INSERT INTO transfer (id, company_id, reference, from_site_id, to_site_id, status)
+    VALUES (gen_random_uuid(), v_co, 'TR-CHK-6', v_gdn, v_store, 'DRAFT')
+    RETURNING id INTO v_tr2;
+  v_refus := false;
+  BEGIN
+    INSERT INTO transfer_line (id, transfer_id, sku_id, quantity_sent)
+      VALUES (gen_random_uuid(), v_tr2, v_sku, 0);
+  EXCEPTION WHEN others THEN v_refus := true; END;
+  IF NOT v_refus THEN
+    RAISE EXCEPTION 'FAIL 21: transfer line accepted for 0 pieces.';
+  END IF;
+
+  v_refus := false;
+  BEGIN
+    UPDATE transfer SET status = 'RECEIVED' WHERE id = v_tr;
+  EXCEPTION WHEN others THEN v_refus := true; END;
+  IF NOT v_refus THEN
+    RAISE EXCEPTION 'FAIL 22: transfer received without a receipt date.';
+  END IF;
+
+  INSERT INTO stock_count (id, company_id, reference, site_id, status)
+    VALUES (gen_random_uuid(), v_co, 'CNT-CHK-1', v_store, 'PENDING') RETURNING id INTO v_cnt;
+  INSERT INTO stock_count_line (id, stock_count_id, sku_id, counted_quantity, system_quantity)
+    VALUES (gen_random_uuid(), v_cnt, v_sku, 31, 30);
+
+  v_refus := false;
+  BEGIN
+    PERFORM record_stock_movement(v_sku, v_store, 'COUNT_ADJUSTMENT', 1, 'CNT-CHK-1', 'FOUND');
+  EXCEPTION WHEN others THEN v_refus := true; END;
+  IF NOT v_refus THEN
+    RAISE EXCEPTION 'FAIL 23: adjustment accepted for a count still pending approval.';
+  END IF;
+
+  v_refus := false;
+  BEGIN
+    UPDATE stock_count SET status = 'APPROVED' WHERE id = v_cnt;
+  EXCEPTION WHEN others THEN v_refus := true; END;
+  IF NOT v_refus THEN
+    RAISE EXCEPTION 'FAIL 24: count approved without an approval date.';
+  END IF;
+
+  v_qte := stock_now(v_sku, v_store);
+  UPDATE stock_count SET status = 'APPROVED', approved_at = now() WHERE id = v_cnt;
+  PERFORM record_stock_movement(v_sku, v_store, 'COUNT_ADJUSTMENT', 1, 'CNT-CHK-1', 'FOUND');
+  IF stock_now(v_sku, v_store) <> v_qte + 1 THEN
+    RAISE EXCEPTION 'FAIL 25: the approved count did not reach the stock (expected %, got %).',
+      v_qte + 1, stock_now(v_sku, v_store);
+  END IF;
+
+  INSERT INTO stock_count (id, company_id, reference, site_id, status)
+    VALUES (gen_random_uuid(), v_co, 'CNT-CHK-2', v_store, 'MATCHED') RETURNING id INTO v_cnt2;
+  INSERT INTO stock_count_line (id, stock_count_id, sku_id, counted_quantity, system_quantity)
+    VALUES (gen_random_uuid(), v_cnt2, v_sku, 30, 30);
+
+  v_refus := false;
+  BEGIN
+    PERFORM record_stock_movement(v_sku, v_store, 'COUNT_ADJUSTMENT', 1, 'CNT-CHK-2', 'FOUND');
+  EXCEPTION WHEN others THEN v_refus := true; END;
+  IF NOT v_refus THEN
+    RAISE EXCEPTION 'FAIL 26: adjustment accepted against a count with no difference.';
+  END IF;
+
+  INSERT INTO stock_count (id, company_id, reference, site_id, status)
+    VALUES (gen_random_uuid(), v_co, 'CNT-CHK-3', v_store, 'PENDING') RETURNING id INTO v_cnt3;
+  v_refus := false;
+  BEGIN
+    INSERT INTO stock_count_line (id, stock_count_id, sku_id, counted_quantity, system_quantity)
+      VALUES (gen_random_uuid(), v_cnt3, v_sku, -1, 30);
+  EXCEPTION WHEN others THEN v_refus := true; END;
+  IF NOT v_refus THEN
+    RAISE EXCEPTION 'FAIL 27: count line accepted with a negative counted quantity.';
+  END IF;
+
+  RAISE NOTICE 'Kashvi ledger: 27 checks passed.';
 END $check$;
 
 ROLLBACK;

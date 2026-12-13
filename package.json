@@ -11,6 +11,7 @@
     "api:dev": "tsx watch server/index.ts",
     "api:start": "tsx server/index.ts",
     "api:check": "tsx scripts/api-check.ts",
+    "company:check": "tsx scripts/company-check.ts",
     "worker": "tsx server/worker.ts",
     "load:queue": "tsx scripts/enqueue-stock-load.ts",
     "db:up": "docker compose up -d --wait",

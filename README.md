@@ -104,7 +104,8 @@ If a port is already taken on the machine, change `POSTGRES_PORT` /
 ```bash
 npm run api:start   # API on http://localhost:3001/api/v1
 npm run api:dev     # same, with reload
-npm run api:check   # 51 end-to-end checks against the API
+npm run api:check   # 98 end-to-end checks against the API
+npm run company:check  # two companies: neither sees the other's stock
 npm run worker      # BullMQ worker for the stock load
 npm run load:queue  # queue a stock load and wait for its report
 
@@ -118,7 +119,7 @@ npm run db:migrate   # create/apply a migration from schema.prisma
 npm run db:deploy    # apply existing migrations (CI, another machine)
 npm run db:seed      # Kashvi reference data: sites, accounts, seasons...
 npm run db:load      # catalog and opening stock, from the client file
-npm run db:check     # check the ledger (transaction rolled back)
+npm run db:check     # check the ledger and the documents (rolled back)
 npm run db:studio    # browse the database in the browser
 npm run db:reset     # wipe EVERYTHING, migrate, seed and load again
 ```
@@ -164,6 +165,14 @@ Database state after `db:seed` + `db:load`:
   refused rules
 - [`docs/data-model.md`](docs/data-model.md) — the model: styles, colors,
   sizes, sites, users, working documents
+- [`docs/purchase-orders.md`](docs/purchase-orders.md) — purchase orders, part
+  receipts (R15), refusal of an over-receipt (R16)
+- [`docs/transfers.md`](docs/transfers.md) — the three steps of a transfer
+  (draft, dispatched, received) and stock in transit (R18, R19)
+- [`docs/counts.md`](docs/counts.md) — counts, pending approval on a
+  difference, adjustment once approved (R23 to R25)
+- [`docs/requirements.md`](docs/requirements.md) — every BRD requirement, rule
+  and acceptance point against the check that proves it, and what is missing
 - [`docs/ledger.md`](docs/ledger.md) — the append-only stock ledger, stock that
   never goes negative, how stock is computed
 - [`docs/data-loading.md`](docs/data-loading.md) — the client file, the

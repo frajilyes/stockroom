@@ -129,7 +129,7 @@ export async function inTransitByStyle(companyId: string, styleId: string) {
     JOIN style_color sc ON sc.id = k.style_color_id
     WHERE tr.company_id = ${companyId}::uuid
       AND sc.style_id = ${styleId}::uuid
-      AND tr.status = 'IN_TRANSIT'
+      AND tr.status = 'DISPATCHED'
       AND l.quantity_sent > COALESCE(l.quantity_received, 0)`;
 }
 
