@@ -14,6 +14,13 @@ ticked off against an intention.
 | `scripts/api-check.ts` | `npm run api:check` | the API end to end, through the real database, as the five roles |
 | `prisma/checks/ledger.sql` | `npm run db:check` | the ledger and the documents below the API, in a transaction that is rolled back |
 
+All three ran against PostgreSQL 18 on 13 December 2026, after
+`20261212120000_count_pending_approval` was applied: **27 of 27** in
+`db:check`, **98 of 98** in `api:check`, **25 of 25** in `company:check`, and
+`company:check` again on the same database to prove it is idempotent. A row
+below marked **ok** is ticked against a check from that run, not against a
+check that merely exists.
+
 **The screens do not exist yet.** `src/App.tsx` is still the Vite starter page:
 module 9 of [`team-phase-1.md`](team-phase-1.md) has not started. So no
 requirement below is ticked against a screen, and the ones that need one are

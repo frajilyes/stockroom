@@ -464,7 +464,7 @@ async function main() {
   const earlyAdjustment = await call('POST', '/movements', {
     skuId: skus.M, siteId: s1.id, kind: 'COUNT_ADJUSTMENT', quantity: 5,
     reason: 'MISCOUNT', documentRef: countRef,
-  }, godown);
+  }, admin);
   check('the ledger refuses an adjustment for a count not yet approved',
     earlyAdjustment.status === 422, earlyAdjustment.data);
 

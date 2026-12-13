@@ -350,3 +350,19 @@ walkthrough.
 | --- | -------- | ------------- |
 | Q20 | R17: can one challan cover receipt lines of two different seasons? | The challan number and the season sit on the receipt today, not on each line as R17 reads. If one delivery can mix seasons, both move to `receipt_line` and become required — a schema change, better made before the first real receipt |
 | Q21 | Who switches off a user or retires a style, and from which screen (R4, R8, rule 10)? | `is_active` and `is_discontinued` are in the model and honoured on login and in search, but no route sets either, so "switched off the same day" depends on someone editing the database |
+
+## The checks, run (added on 13 December 2026)
+
+**D44 — A check that has never run proves nothing.** The three series were run
+against PostgreSQL 18 once `20261212120000_count_pending_approval` was
+applied: `db:check` 27 of 27, `api:check` 98 of 98, `company:check` 25 of 25,
+then `company:check` a second time on the same database, which is how D42's
+claim of idempotence was tested rather than asserted.
+`api:check` failed once on the first run, and the fault was the check, not the
+code: `the ledger refuses an adjustment for a count not yet approved` posted
+the adjustment as the godown incharge, who is assigned to `GDN` only, so
+`assertSiteAccess` answered `403` before the trigger could answer `422` — a
+green-looking refusal for the wrong reason. The administrator covers every site
+and may adjust five pieces under rule 7, so the request now reaches the trigger
+it is there to exercise. Every claim in
+[`requirements.md`](requirements.md) now names a check from that run.
