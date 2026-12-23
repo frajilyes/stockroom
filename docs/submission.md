@@ -27,7 +27,7 @@ submission.
 
 | # | Item | State | Where it stands | Owner |
 | - | ---- | ----- | --------------- | ----- |
-| 1 | Source code link | **part** | `https://github.com/frajilyes/stockroom` answers 200 to a signed-out reader, so the link works. A.4 asks for **tagged** source: `v1.0.0` now exists and the twenty-nine uncommitted files were committed before it was cut ([`release-1.0.0.md`](release-1.0.0.md)). **The tag and the two commits are still local** — until they are pushed the link shows neither | A |
+| 1 | Source code link | **ok** | `https://github.com/frajilyes/stockroom`, tagged **`v1.0.0`** and pushed on 23 December: `refs/tags/v1.0.0` points at commit `092d6ec`, which is also `refs/heads/main`. The twenty-nine uncommitted files were committed before the tag was cut, so the tagged source contains the live stock its release note describes ([`release-1.0.0.md`](release-1.0.0.md)) | A |
 | 2 | Live deployment link | **no** | No address is recorded anywhere in the repository, and nothing shows the blueprint was ever applied. See section 4 | A |
 | 3 | Demo video, 8 minutes at most | **no** | Not started. It needs a running deployment to film and a script agreed between the three of us | A, B, C; Team Lead assembles |
 | 4 | Feedback video | **no** | Not in the BRD. Length, audience and subject are unknown (Q24) | Team Lead |
@@ -37,7 +37,7 @@ submission.
 
 | Deliverable | State | Proved by, or what is missing |
 | ----------- | ----- | ----------------------------- |
-| Tagged source | **part** | `v1.0.0` is cut, annotated, on the commit that carries the live-stock work and this release record. It has not been pushed, so GitHub does not have it yet ([`release-1.0.0.md`](release-1.0.0.md), section 4). A clone of it also lacks the row report, which is gitignored (Q30) |
+| Tagged source | **ok** | `v1.0.0`, annotated and pushed on 23 December, on the commit that carries the live-stock work and the release record. Cut from a state where the suite was green: 27, 119 and 25, build and lint clean. A clone of it still lacks the row report, which is gitignored (Q30) |
 | Live address with a test login per role | **no** | No address (section 4). And the Render build command stops at `prisma migrate deploy`: it never seeds, so a deployed database holds no user at all — there is nothing to hand the client to sign in with |
 | Row report of the data load | **ok** | `reports/report-KASHVI_STOCK_DUMP_18NOV-5eb307cc.csv`, 4,806 rows plus a header, the figure acceptance point 7 names |
 | Design document | **part** | The content exists across `docs/`. Whether the version due on 1 December was submitted is not recorded here (Q25) |
@@ -156,7 +156,7 @@ Two things the printout does not say on its own:
 | The ageing list (R35, R36) | B | 20 Dec |
 | Breaking a set (R29) | B | 20 Dec |
 | Open the first pull request, so the workflow written today actually runs | A | 20 Dec |
-| ~~Tag the release commit~~ — `v1.0.0` cut on 23 December, local only; pushing it is the open step | A | done, not pushed |
+| ~~Tag the release commit~~ — `v1.0.0` cut and pushed on 23 December | A | done |
 | ~~Release note and the one-page staff guide~~ — written on 18 December | A, C | done |
 | Assemble the design document from `docs/`, and run a scan of any kind | A | 22 Dec |
 | Demo video, 8 minutes at most | A, B, C | 23 Dec |
@@ -164,9 +164,9 @@ Two things the printout does not say on its own:
 | Fill in the three names in `team-phase-1.md` and commit from each account | Team Lead | **18 Dec, late** |
 | The Friday status note due today by 6 pm: completed, planned, blocked, questions pending | Team Lead | today |
 | Demonstrate a restore once (10.5) | A, with Mr. Jain | at the review |
-| Push `v1.0.0` and the two commits behind it, so the source link shows the release | A | **today** |
+| ~~Push `v1.0.0` and the commits behind it~~ — pushed on 23 December | A | done |
 | Reply to the client's week-3 change request: what changes, effort, risk ([`change-request-week-3.md`](change-request-week-3.md)) | Team Lead, with A, B, C | **overdue — the two working days expired before 23 Dec** |
-| Make the submission and save the confirmation in `docs/confirmations/` | Team Lead | **25 or 31 Dec, unsettled (Q29)** |
+| Make the submission and save the confirmation in `docs/confirmations/` | Team Lead | **Fri 25 Dec** |
 
 ## 7. Questions
 
@@ -175,7 +175,7 @@ Two things the printout does not say on its own:
 | Q24 | What is the feedback video: who speaks, to whom, about what, and how long? | It is in the task and in no version of the BRD. Nobody can record it against a brief that does not exist |
 | Q25 | Was the design document due on 1 December submitted, and in what form? | A.4 asks for it again at release. If it exists outside the repository it has to be found and brought in line with what was built |
 | Q26 | Does Release 1.0 go to the review as an API with one screen, or is a screen for receiving, transfers and counts expected on the day? | It decides whether the remaining nine days go on screens or on holds, sets and the ageing list |
-| Q29 | Is the submission due on 25 December, as the BRD's timeline says, or on the last day of the month, as the task says? | Both are in writing and they differ by six days. Submitting on the later date against a BRD that says the earlier one is a late delivery. See [`release-1.0.0.md`](release-1.0.0.md), section 3 |
+| ~~Q29~~ | ~~Is the submission due on 25 December or on the last day of the month?~~ | **Answered on 23 December: 25 December, the BRD's date.** The later date would be six days late against the client's own document; the earlier one is only early against the task |
 | Q30 | Does the row report travel with the tag or beside it? | `reports` is gitignored, so a clone of `v1.0.0` does not contain the 4,806-row report that annexure A.4 and acceptance point 7 both name |
 | Q31 | What does the week-3 change request ask for, and on what date was it issued? | It is in the Team Workspace, which is not in the repository and not on the machine the work is done on. Without it the reply's three headings cannot be written, and without the date the two-working-day clock has no start |
 

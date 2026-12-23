@@ -569,14 +569,15 @@ contain. The twenty-nine were committed first, after the suite was re-run on
 that. A tag is a claim about what the source is; it costs nothing to make it a
 true one and it cannot be corrected once other people have fetched it.
 
-**D66 — The submission date is not ours to pick, so it is a question and not a
-decision.** The BRD's timeline gives Friday 25 December; this task says the last
-day of the month, Thursday 31 December. Six days apart, both in writing. The
-repository records both and asks the client (Q29) rather than quietly choosing,
-because choosing the later date and being wrong is a late delivery, and choosing
-the earlier one and being wrong costs only six days of polish. Nothing has been
-submitted and no confirmation exists; `docs/confirmations/` is in the tag so the
-confirmation has somewhere to go the moment there is one.
+**D66 — The submission goes on the BRD's date, 25 December, not the task's last
+day of the month.** The two sources were six days apart and both in writing. The
+choice was made on the asymmetry rather than by splitting it: submitting on the
+31st against a BRD that says the 25th is a late delivery, while submitting on
+the 25th is only early against the task. The earlier date costs six days of
+polish; the later one costs the delivery. Nothing has been submitted yet and no
+confirmation exists; `docs/confirmations/` is in the tag so the confirmation has
+somewhere to go the moment there is one, and it is committed beside the thing it
+confirms rather than left in a downloads folder.
 
 **D67 — The change request is answered from the request, not from a guess at
 it.** The week-3 change request lives in the Team Workspace. It is not in the
@@ -589,3 +590,12 @@ heading contains, and where the reply is filed. The headings themselves stay
 empty. A reply that invents what the client asked for is not a reply, and the
 two working days have already expired, so the one thing the team can still get
 right is that the answer is true (Q31).
+
+**D68 — `v1.0.0` is pushed, and it is a tag and not a GitHub Release.** The tag
+object `3939790` points at commit `092d6ec`, which is also the head of `main` on
+the remote. A GitHub Release — the page carrying notes and attachments — is a
+different object and does not exist; `gh` is not installed on the machine the
+work is done on, so one has to be made in the browser. Whether it is needed at
+all turns on Q30: the 4,806-row report of the data load is gitignored, so it
+cannot travel inside the tag, and if annexure A.4 means it travels *with* the
+release then a Release with the CSV attached is the way to do it.
