@@ -11,8 +11,8 @@
 | | |
 | --- | --- |
 | Tag | `v1.0.0`, annotated — `git rev-parse v1.0.0` gives the commit |
-| Commit | the one that adds this page, so the tagged archive carries its own release record |
-| The release content | `e11d77f` — *Live stock over Socket.io, and the release documents for 1.0*, the commit before it |
+| Commit | the head of `main` when the tag was cut, so the tagged archive carries this record and a `submission.md` that describes the tag truthfully |
+| The release content | `e11d77f` — *Live stock over Socket.io, and the release documents for 1.0* |
 | Tagged on | 23 December 2026 |
 | Repository | `https://github.com/frajilyes/stockroom` |
 | Pushed to GitHub | **see section 4 — not pushed without the owner's go-ahead** |
