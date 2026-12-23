@@ -91,6 +91,20 @@ Test accounts created by `npm run db:seed`, password `SEED_PASSWORD`
 | `GET` | `/api/v1/imports` | the company's import batches |
 | `GET` | `/api/v1/imports/{id}/rows` | the row-by-row report, JSON or `?format=csv` |
 
+### The live feed
+
+| Transport | Address | Who is told |
+| --------- | ------- | ----------- |
+| Socket.io | `ws://<host>/realtime` | the signed-in user's company, nobody else |
+
+The handshake carries the same JWT as the API, as `auth: { token }`; without a
+valid one the socket is refused. A connection is answered with
+`realtime:hello` and then receives one `stock:changed` per committed change —
+sale, adjustment, reversal, receipt, transfer out, transfer in and approved
+count — with `skuId`, `styleId`, `siteCode`, `onHand` read back from the
+ledger, and `source`. The details and what is not covered are in
+[`live-stock.md`](live-stock.md).
+
 ## The stock grid
 
 `GET /api/v1/stock?productId=<styleId>` returns colors against sizes, one column
@@ -179,9 +193,10 @@ ends at 0, without any being lost (R13, acceptance 3).
   subtracts them, but no route creates them.
 - **The ageing list** (R35-R37): the data it needs is in the database
   (`first_receipt_at`, `ageing_days` per category).
-- **Live updates** (BRD section 10): Redis is running, nothing publishes yet.
-  Socket.io and BullMQ are required by appendix A.1; BullMQ already runs the
-  client file load.
+- **Replay after a disconnection** (BRD section 10): `stock:changed` goes out
+  live and is not kept, so a tab that was asleep learns nothing until it reads
+  the grid again. Socket.io and BullMQ, both required by appendix A.1, are now
+  wired: BullMQ runs the client file load, Socket.io carries the live figure.
 - **Set definitions**: ratios are created in the database today, not through
   the API. Receiving and transferring sets, on the other hand, works (R28).
 - **Daily sales in bulk**: `POST /movements` takes them one by one. How they

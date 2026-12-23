@@ -11,6 +11,7 @@
     "api:dev": "tsx watch server/index.ts",
     "api:start": "tsx server/index.ts",
     "api:check": "tsx scripts/api-check.ts",
+    "api:check:proxy": "tsx scripts/api-check.ts http://localhost:5173",
     "company:check": "tsx scripts/company-check.ts",
     "worker": "tsx server/worker.ts",
     "load:queue": "tsx scripts/enqueue-stock-load.ts",
@@ -26,7 +27,8 @@
     "db:studio": "prisma studio",
     "db:check": "node scripts/db-sql.mjs prisma/checks/ledger.sql",
     "db:psql": "docker compose exec postgres psql -U stockroom -d stockroom",
-    "db:redis": "docker compose exec redis redis-cli"
+    "db:redis": "docker compose exec redis redis-cli",
+    "walkthrough": "tsx scripts/walkthrough.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",
@@ -39,6 +41,8 @@
     "pg": "8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "socket.io": "^4.8.4",
+    "socket.io-client": "^4.8.4",
     "xlsx": "0.18.5",
     "zod": "^4.6.7"
   },

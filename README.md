@@ -102,10 +102,13 @@ If a port is already taken on the machine, change `POSTGRES_PORT` /
 ### Useful commands
 
 ```bash
-npm run api:start   # API on http://localhost:3001/api/v1
+npm run dev         # the stock screen on http://localhost:5173 (needs the API)
+npm run api:start   # API on http://localhost:3001/api/v1, live feed on /realtime
 npm run api:dev     # same, with reload
-npm run api:check   # 98 end-to-end checks against the API
+npm run api:check   # 119 end-to-end checks against the API, live feed included
+npm run api:check:proxy # the same 119 through the Vite proxy, the browser's own path
 npm run company:check  # two companies: neither sees the other's stock
+npm run walkthrough # the five situations of a client walkthrough, API only
 npm run worker      # BullMQ worker for the stock load
 npm run load:queue  # queue a stock load and wait for its report
 
@@ -171,8 +174,22 @@ Database state after `db:seed` + `db:load`:
   (draft, dispatched, received) and stock in transit (R18, R19)
 - [`docs/counts.md`](docs/counts.md) — counts, pending approval on a
   difference, adjustment once approved (R23 to R25)
-- [`docs/requirements.md`](docs/requirements.md) — every BRD requirement, rule
-  and acceptance point against the check that proves it, and what is missing
+- [`docs/live-stock.md`](docs/live-stock.md) — the figure that changes without
+  a refresh: Socket.io, one room per company, what is not replayed
+- [`docs/live-stock-briefing.md`](docs/live-stock-briefing.md) — the live feed
+  and the 50-entry test in three key points per member, each with the check that
+  proves it, and the pair practice that goes with them
+- [`docs/submission.md`](docs/submission.md) — the release deliverables, what is
+  ready and what is not, and the client walkthrough rehearsed
+- [`docs/release-note-1.0.md`](docs/release-note-1.0.md) — what Release 1.0 does,
+  what it does not do, and its known limits
+- [`docs/staff-guide.md`](docs/staff-guide.md) — the one page for floor and
+  counter staff (expectation 10.3)
+- [`docs/review-rehearsal.md`](docs/review-rehearsal.md) — what each role
+  presents, the small change each makes live, and the running order
+- [`docs/requirements.md`](docs/requirements.md) — every BRD requirement, rule,
+  expectation and acceptance point against the check that proves it, and what is
+  missing
 - [`docs/ledger.md`](docs/ledger.md) — the append-only stock ledger, stock that
   never goes negative, how stock is computed
 - [`docs/data-loading.md`](docs/data-loading.md) — the client file, the

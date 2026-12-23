@@ -366,3 +366,192 @@ green-looking refusal for the wrong reason. The administrator covers every site
 and may adjust five pieces under rule 7, so the request now reaches the trigger
 it is there to exercise. Every claim in
 [`requirements.md`](requirements.md) now names a check from that run.
+
+## Live stock on screen (added on 16 December 2026)
+
+**D45 — The socket announces, the ledger decides.** `stock:changed` carries a
+figure read with `stock_now()` *after* the commit, never a number the route
+added up for itself, and never a delta the client applies to what it already
+has. A tab that misses an event is stale, not wrong, and its next read of the
+grid puts it right. This keeps the one-writer rule of D18: the feed is a
+notification, not a second source of stock.
+
+**D46 — The emit sits after the commit, in the route.** `record_stock_movement`
+is called from transactions that do several things at once, and announcing from
+inside one would publish a figure a rollback could still take back. Each route
+announces after its transaction returns: movements, reversal, receipt, transfer
+out, transfer in, approved count.
+
+**D47 — A failed emit never fails a write.** `announceStockChange` starts the
+work and returns; errors are logged, not raised. The sale is in the ledger, and
+the ledger is the record — a broken socket server must not turn an accepted sale
+into a 500. The cost is a screen that can be briefly stale, which section 10
+already accepts ("a few seconds' delay is acceptable").
+
+**D48 — One room per company, joined from the token.** The socket is
+authenticated in a Socket.io middleware with the same JWT the API takes, and the
+server itself joins `company:<companyId>`. There is no event a client can send
+to join a room. Annexure A.2 would otherwise have been walked around the moment
+the feed was added: a change shouted to every socket is a read of another
+company's stock. Site scope stays as R2 has it — the feed carries the whole
+company, exactly as `GET /stock` returns every site, and posting on a site the
+user is not assigned to is still refused.
+
+**D49 — The first screen is the stock grid, and it is honest about being
+first.** `src/StockScreen.tsx` signs in, reads one style and listens. It is
+deliberately small: lookup by style code, one flash per changed cell, a live
+badge and a counter of events received, and a `−1` button on the user's own
+sites so the two-tab demonstration needs one browser and no second person.
+[`requirements.md`](requirements.md) now says one screen exists rather than
+none, and R7 stays `part` — all-day use needs search by name, category and
+season, which this screen does not have.
+
+**D50 — Section 10 of the BRD is in the matrix now.** The live-figure
+expectation sits in "Other expectations", not in R1 to R40, so the matrix had no
+row for it at all and five other expectations with it. They are listed as 10.1
+to 10.6, which is how the gap on backups (10.5), a timed load (10.6) and the
+one-page guide (10.3) became visible.
+
+### Added questions
+
+| No. | Question | Why it blocks |
+| --- | -------- | ------------- |
+| Q22 | Section 10 asks for a lookup in "not more than a second" on the store machines. Can the team measure one of them, on the shop line, before the review? | A grid read is 44 ms on a developer machine with a local database. That figure says nothing about a 4 GB machine of five to eight years old over a single broadband line, and 10.1 cannot be ticked until someone measures it where it matters |
+| Q23 | Who demonstrates the restore (10.5), and from which backup? | Nothing in the repository takes a dump or restores one. On Render the staging database has the provider's own backup; the client asked to be shown a restore once, which needs an agreed drill, not a setting |
+
+## Submission and the walkthrough (added on 16 December 2026)
+
+**D51 — The walkthrough is rehearsed, not predicted.** Acceptance point 10 says
+the client's five situations will not be shared beforehand, so no checklist can
+be copied out of the BRD. `scripts/walkthrough.ts` instead walks five ordinary
+situations taken from section 3, the working week as the analyst observed it:
+the Tuesday delivery at the godown, the split to the stores, a customer asking
+for a size at the counter, a piece kept aside, and the month-end rack count. It
+is a rehearsal and says so; the real five may be different ones.
+
+**D52 — The rehearsal goes through the API only.** `api:check` and
+`company:check` reach into the database to build their fixtures, so they cannot
+run against a deployment. The walkthrough uses nothing but HTTP and the live
+feed, takes its address from `API_BASE`, and can therefore be pointed at staging
+on the review day — which is the only place the answer matters. The price is
+that it depends on data already being there, and that is the finding: on a
+database holding only the seed and the client file there is no purchase order
+and no set definition, so two steps of the Tuesday delivery cannot be shown on
+the client's own styles.
+
+**D53 — A blocked step stops its situation.** The script does not skip past a
+step it could not do and carry on, because the client cannot either. It prints
+the reason, abandons that situation and starts the next one, then reports how
+many of the five ran from start to finish — 3 of 5 on 16 December.
+
+**D54 — The deployment is unverified, and the document says so.** `render.yaml`
+describes the staging service but no address is recorded anywhere, and the
+obvious hostname for the service name answers with a different API: one-field
+health, a different 404 body, every address of annexure A.3 missing. Service
+names on Render are first come, first served and LogicVeda sets these conditions
+for every team on this project. So nothing is claimed about staging until
+someone with the Render account pastes the address into the README.
+
+### Added questions
+
+| No. | Question | Why it blocks |
+| --- | -------- | ------------- |
+| Q24 | What is the feedback video: who speaks, to whom, about what, and how long? | It is asked for in the submission and appears in no version of the BRD, whose annexure A.4 lists a demo video of 8 minutes at most and nothing else. Nobody can record it against a brief that does not exist |
+| Q25 | Was the design document due on 1 December submitted, and in what form? | A.4 asks for it again at release. If it exists outside the repository it has to be found and brought in line with what was actually built, because the matrix has moved a long way since |
+| Q26 | Does Release 1.0 go to the review as an API with one screen, or is a screen for receiving, transfers and counts expected on the day? | The client walks through screens, not through curl. It decides whether the nine days left go on screens or on holds, sets and the ageing list |
+
+## The submission, two days on (added on 18 December 2026)
+
+**D55 — The checks run on a pull request, from a file that has never run.**
+`.github/workflows/checks.yml` starts Postgres 18 and Redis 8 as services, seeds,
+lints, builds, then runs `db:check`, `api:check` and `company:check` against the
+real database. Annexure A.4 asks for it and the repository had no `.github/` at
+all. It is written and it is honest about its state: GitHub is the only place it
+can run, there has been no pull request to run it on, so nothing here claims it
+is green.
+
+**D56 — `db:check` can reach a database without Docker.** The runner shelled out
+to `docker compose exec postgres psql`, which cannot work on a GitHub runner.
+With `CI=true`, or `DB_SQL_DIRECT=true`, it calls `psql "$DATABASE_URL"`
+instead. The local path is untouched and still passes 27 of 27; the direct path
+has only been shown to be taken, because no `psql` is installed on this machine.
+
+**D57 — The walkthrough stays out of CI.** It is expected to block until holds
+exist and the client's own styles carry a set definition, so putting it on every
+pull request would mean a red build that everyone learns to ignore. It is run by
+hand and its result is quoted with its date, in
+[`submission.md`](submission.md) and the [release note](release-note-1.0.md).
+
+**D58 — The release note and the staff guide are written before the things they
+describe are finished.** Both are deliverables of annexure A.4 and both can be
+written from what exists, so they were, two days before the submission rather
+than on the day. Each says plainly what is missing: the release note lists the
+six areas that are not built, and the staff guide ends on what the screen cannot
+do yet. A release note that described the system the BRD asks for, rather than
+the one in the repository, would be the easiest lie in the submission.
+
+## Rehearsing the review (added on 18 December 2026)
+
+**D59 — Each live change was made for real, then undone.** The three changes in
+[`review-rehearsal.md`](review-rehearsal.md) are not proposals: a user was
+switched off and the sign-in refused in 8 ms, the count limit was moved and the
+walkthrough turned red, the screen marked its empty cells and the open page took
+the change without a reload. All three were reverted byte for byte. A change
+rehearsed in the head is a change that fails in front of the client.
+
+**D60 — The boundary of rule 6 is pinned on both sides now.** Moving
+`storeManagerCountLimit` from 2 to 3 breaks a rule the client agreed on 23
+November, and it passed 111 of 111 checks — only the 5-piece case was covered.
+`api:check` now asserts that a difference of 2 is the manager's, that 3 is not,
+and that the godown takes the 3; it stands at **119 checks in 8.4 s**. The
+proof is that the suite was run with the limit at 3 and the new checks went red.
+Where a figure comes from the client, the check has to sit **on** the figure,
+not near it.
+
+**D61 — Backend changes are demonstrated in watch mode.** `npm run api:start`
+reads the rules once, at boot, so editing a rule during a presentation changes
+nothing. Whoever shows a backend change starts the API with `npm run api:dev`
+before the client sits down. It is in the minus-ten-minute line of the running
+order, with the containers, Vite and the two browser tabs.
+
+### Added questions
+
+| No. | Question | Why it blocks |
+| --- | -------- | ------------- |
+| Q27 | Who holds roles A, B and C, and can each have commits of their own before the review? | Section 12 has each member present the part they built. The history has one author and no pull request, so nothing in the repository supports an answer, and annexure A.4 asks for exactly this |
+| Q28 | How long is the review, and how much of it is the team's? | The BRD limits the demo video to 8 minutes and says nothing about the review. The running order assumes 25 minutes, 4 of them for the client's own walkthrough |
+
+
+## The live feed and the fifty entries, briefed module by module (added on 20 December 2026)
+
+**D62 — The check suite takes the origin to check as an argument.** Until today
+`api-check.ts` always read `http://localhost:3001`, so the route a browser
+actually takes — Vite proxying `/api` and upgrading `/realtime` to a websocket —
+was only ever walked by hand, and the walk was recorded in
+[`live-stock.md`](live-stock.md) as if it were proof. It now takes an origin as
+its first argument, `npm run api:check:proxy` points it at
+`http://localhost:5173`, and the suite is green on both targets: **119 of 119**
+each. The run prints the origin it is checking, and against a dead port it stops
+with `ECONNREFUSED` instead of falling back, so a green proxy run cannot be a
+direct run wearing the proxy's name. A hand-walked path is not a checked path,
+and writing the date of the walk down does not make it one.
+
+**D63 — The fifty-entry test now also runs against stock that runs out.** The
+original run receives 50 pieces and sells 50, so every entry can succeed and
+"stock equals the sum of its movements" holds without any request ever losing a
+race. The item also ended on 1 rather than 0, because an earlier section of the
+suite had left a piece there. A second run sets one item to exactly **20**
+pieces and fires **50** sales at it: 20 are accepted, 30 refused, the item lands
+on zero and never below, and zero is still the sum of every movement of that
+item. That is where a lost update would show, because the fifty requests compete
+for something that runs out. Rule 11 was pinned on a single sale before this;
+under concurrency it was not pinned at all.
+
+**D64 — Three key points per member, each tied to a named check.**
+[`live-stock-briefing.md`](live-stock-briefing.md) writes out what A, B and C
+each have to be able to say about this task without notes: how their module
+works and how it is tested, three points apiece, with the check that carries
+each one. The pairing is deliberate — A explains to B, B to C, C to A — because
+the three parts meet at two seams only, what `onHand` means and what the event
+is enough to find, and each seam has one member on either side of it. Practising
+across a seam is the reason for pairing; reading one's own notes aloud is not.

@@ -4,6 +4,7 @@ import { prisma } from '../../prisma/client.js';
 import { assertSiteAccess, requireAuth, requireRole } from '../middleware/auth.js';
 import { HttpError, notFound, unprocessable } from '../middleware/errors.js';
 import { recordMovement, stockNow } from '../services/ledger.js';
+import { announceStockChange } from '../realtime.js';
 import { assertCountApprovalAllowed } from '../services/rules.js';
 
 export const countsRouter = Router();
@@ -248,6 +249,12 @@ countsRouter.post(
 
         return ids;
       });
+
+      announceStockChange(
+        companyId,
+        differences.map((d) => ({ skuId: d.skuId, siteId: count.site.id })),
+        'COUNT_ADJUSTMENT',
+      );
 
       res.json({
         id: count.id,

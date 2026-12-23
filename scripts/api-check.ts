@@ -1,8 +1,15 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- check script:
    API responses are read as they are, without retyping them. */
+import { io, type Socket } from 'socket.io-client';
 import { prisma } from '../prisma/client.js';
+import { hashPassword } from '../server/auth/password.js';
 
-const BASE = `http://localhost:${process.env.API_PORT ?? 3001}/api/v1`;
+const ORIGIN = (
+  process.argv[2] ?? process.env.API_BASE ?? `http://localhost:${process.env.API_PORT ?? 3001}`
+)
+  .replace(/\/api\/v1\/?$/, '')
+  .replace(/\/$/, '');
+const BASE = `${ORIGIN}/api/v1`;
 const PASSWORD = process.env.SEED_PASSWORD ?? 'Kashvi@2026';
 const STAMP = Date.now().toString().slice(-6);
 
@@ -33,6 +40,25 @@ async function call(
   });
   const text = await res.text();
   return { status: res.status, data: text ? JSON.parse(text) : null };
+}
+
+function openSocket(token: string) {
+  return io(ORIGIN, { path: '/realtime', auth: { token }, transports: ['websocket'] });
+}
+
+function waitFor<T>(socket: Socket, event: string, timeoutMs = 5000): Promise<T | null> {
+  return new Promise((resolve) => {
+    const handler = (payload: T) => {
+      clearTimeout(timer);
+      socket.off(event, handler);
+      resolve(payload);
+    };
+    const timer = setTimeout(() => {
+      socket.off(event, handler);
+      resolve(null);
+    }, timeoutMs);
+    socket.on(event, handler);
+  });
 }
 
 const login = async (email: string, password = PASSWORD) => {
@@ -87,7 +113,8 @@ async function main() {
     },
   });
 
-  console.log(`\nTest data: style ${styleCode}, set ${setDef.code}\n`);
+  console.log(`\nChecking ${BASE} and the live feed on ${ORIGIN}/realtime`);
+  console.log(`Test data: style ${styleCode}, set ${setDef.code}\n`);
 
   console.log('Health and authentication');
   const health = await call('GET', '/health');
@@ -523,6 +550,34 @@ async function main() {
   const matchedM = afterMatched.data?.rows?.find((r: any) => r.sizeCode === 'M')?.bySite?.S1;
   check('the stock is untouched by it (still 8)', matchedM?.onHand === 8, matchedM);
 
+  const edgeRef = `CNT-EDGE-${STAMP}`;
+  const edge = await call('POST', '/counts', {
+    reference: edgeRef, siteId: s1.id,
+    lines: [{ skuId: skus.M, countedQuantity: 10 }],
+  }, seller);
+  const edgeApproved = await call('POST', `/counts/${edge.data?.id}/approve`, {
+    lines: [{ skuId: skus.M, reason: 'FOUND' }],
+  }, manager);
+  check('a difference of 2 is the manager\'s to approve -> 200 (rule 6)',
+    edgeApproved.status === 200, edgeApproved.data);
+
+  const overCountRef = `CNT-OVER-${STAMP}`;
+  const overCount = await call('POST', '/counts', {
+    reference: overCountRef, siteId: s1.id,
+    lines: [{ skuId: skus.M, countedQuantity: 13 }],
+  }, seller);
+  const overByManager = await call('POST', `/counts/${overCount.data?.id}/approve`, {
+    lines: [{ skuId: skus.M, reason: 'FOUND' }],
+  }, manager);
+  check('a difference of 3 is not -> refused (the limit is 2, not more)',
+    overByManager.status === 403, overByManager.data);
+
+  const overByGodown = await call('POST', `/counts/${overCount.data?.id}/approve`, {
+    lines: [{ skuId: skus.M, reason: 'FOUND' }],
+  }, godown);
+  check('the godown takes the difference of 3 (rule 6)',
+    overByGodown.status === 200, overByGodown.data);
+
   console.log('\nConcurrency (R13, acceptance 3)');
   const concurrentSku = skus.XXL;
   await call('POST', '/receipts', {
@@ -545,6 +600,65 @@ async function main() {
   check(`50 simultaneous entries: ${accepted} accepted`, accepted === 50);
   check('stock equals opening minus accepted entries (acceptance 3)',
     after === before - accepted, { before, accepted, after });
+
+  const ledger = await prisma.$queryRaw<{ total: string; entries: bigint }[]>`
+    SELECT COALESCE(SUM(quantity), 0)::text AS total, COUNT(*) AS entries
+      FROM stock_movement
+     WHERE sku_id = ${concurrentSku}::uuid
+       AND site_id = ${gdn.id}::uuid`;
+  const summed = Number(ledger[0].total);
+  const fromFunction = await prisma.$queryRaw<{ q: string }[]>`
+    SELECT stock_now(${concurrentSku}::uuid, ${gdn.id}::uuid)::text AS q`;
+  const gridAfter = await call('GET', `/stock?productId=${style.id}`, undefined, admin);
+  const gridCell = gridAfter.data?.rows
+    ?.find((r: any) => r.skuId === concurrentSku)?.bySite?.GDN?.onHand;
+
+  check('stock on hand equals the sum of every movement of that item (step 3)',
+    summed === after, { summed, after, entries: Number(ledger[0].entries) });
+  check('stock_now() agrees with the sum of the rows it reads',
+    Number(fromFunction[0].q) === summed, { stockNow: fromFunction[0].q, summed });
+  check('the stock screen is served the same figure',
+    gridCell === summed, { gridCell, summed });
+
+  const scarceSku = skus.XL;
+  const scarceSite = gdn.id;
+  const available = 20;
+  const held = await prisma.$queryRaw<{ q: string }[]>`
+    SELECT stock_now(${scarceSku}::uuid, ${scarceSite}::uuid)::text AS q`;
+  await call('POST', '/receipts', {
+    reference: `GRN-ZERO-${STAMP}`, siteId: scarceSite,
+    lines: [{ skuId: scarceSku, quantity: available - Number(held[0].q) }],
+  }, godown);
+  const scarceStart = await prisma.$queryRaw<{ q: string }[]>`
+    SELECT stock_now(${scarceSku}::uuid, ${scarceSite}::uuid)::text AS q`;
+  check(`the item is set to exactly ${available} pieces before the run`,
+    Number(scarceStart[0].q) === available, { stockNow: scarceStart[0].q });
+  const scarceResults = await Promise.all(
+    Array.from({ length: 50 }, () =>
+      call('POST', '/movements', {
+        skuId: scarceSku, siteId: scarceSite, kind: 'SOLD', quantity: -1,
+        documentRef: `SALE-ZERO-${STAMP}`,
+      }, admin)),
+  );
+  const scarceAccepted = scarceResults.filter((r) => r.status === 201).length;
+  const scarceRefused = scarceResults.filter((r) => r.status === 422).length;
+  const scarceLedger = await prisma.$queryRaw<{ total: string }[]>`
+    SELECT COALESCE(SUM(quantity), 0)::text AS total
+      FROM stock_movement
+     WHERE sku_id = ${scarceSku}::uuid
+       AND site_id = ${scarceSite}::uuid`;
+  const scarceEnd = await prisma.$queryRaw<{ q: string }[]>`
+    SELECT stock_now(${scarceSku}::uuid, ${scarceSite}::uuid)::text AS q`;
+
+  check(`50 entries against ${available} pieces: exactly ${available} accepted (R11)`,
+    scarceAccepted === available, { available, scarceAccepted, scarceRefused });
+  check('the other entries are refused, none oversells (R11)',
+    scarceAccepted + scarceRefused === 50, { scarceAccepted, scarceRefused });
+  check('the item lands exactly on zero, never below',
+    Number(scarceEnd[0].q) === 0, { stockNow: scarceEnd[0].q });
+  check('and zero is still the sum of every movement of that item (step 3)',
+    Number(scarceLedger[0].total) === Number(scarceEnd[0].q),
+    { summed: scarceLedger[0].total, stockNow: scarceEnd[0].q });
 
   console.log('\nMulti-company isolation (appendix A.2, acceptance 1)');
   const other = await prisma.company.upsert({
@@ -578,6 +692,63 @@ async function main() {
     wrongSite.status === 403, wrongSite.data);
   const readAnySite = await call('GET', `/stock?productId=${style.id}`, undefined, seller);
   check('but reading covers all sites (R2)', readAnySite.status === 200);
+
+  console.log('\nLive stock over Socket.io (step 1)');
+  const tabA = openSocket(manager);
+  const tabB = openSocket(manager);
+  const helloA = await waitFor<{ socketId: string }>(tabA, 'realtime:hello');
+  const helloB = await waitFor<{ socketId: string }>(tabB, 'realtime:hello');
+  check('two tabs of one user both connect', Boolean(helloA && helloB), { helloA, helloB });
+  check('each tab holds its own socket',
+    Boolean(helloA && helloB && helloA.socketId !== helloB.socketId), { helloA, helloB });
+
+  const outsider = await prisma.user.upsert({
+    where: { companyId_email: { companyId: other.id, email: 'realtime.other@stockcheck.example' } },
+    update: { isActive: true, passwordHash: await hashPassword(PASSWORD) },
+    create: {
+      companyId: other.id,
+      email: 'realtime.other@stockcheck.example',
+      fullName: 'Other company administrator',
+      role: 'ADMINISTRATOR',
+      passwordHash: await hashPassword(PASSWORD),
+      isActive: true,
+    },
+  });
+  const tabC = openSocket(await login(outsider.email));
+  check('a user of another company connects as well',
+    Boolean(await waitFor(tabC, 'realtime:hello')), null);
+
+  const onA = waitFor<any>(tabA, 'stock:changed');
+  const onB = waitFor<any>(tabB, 'stock:changed');
+  const onC = waitFor<any>(tabC, 'stock:changed', 2500);
+  const liveSale = await call('POST', '/movements', {
+    skuId: skus.M, siteId: s1.id, kind: 'SOLD', quantity: -1,
+  }, seller);
+  const [seenA, seenB, seenC] = await Promise.all([onA, onB, onC]);
+
+  check('the sale posted in the first tab is accepted', liveSale.status === 201, liveSale.data);
+  check('the tab that posted it is told, without asking',
+    seenA?.skuId === skus.M && seenA?.siteCode === 'S1', seenA);
+  check('the second tab is told too, without a refresh (step 1)',
+    seenB?.skuId === skus.M && seenB?.siteCode === 'S1', seenB);
+  check('both tabs are given the same figure',
+    seenA?.onHand === seenB?.onHand && seenA?.onHand === liveSale.data?.stockOnHand,
+    { a: seenA?.onHand, b: seenB?.onHand, api: liveSale.data?.stockOnHand });
+  check('the event carries what the screen needs to find the cell',
+    typeof seenA?.styleId === 'string' && typeof seenA?.skuCode === 'string', seenA);
+  check('another company is told nothing (annexure A.2)', seenC === null, seenC);
+
+  const anonymous = io(ORIGIN, { path: '/realtime', transports: ['websocket'] });
+  const refusal = await new Promise<string | null>((resolve) => {
+    const timer = setTimeout(() => resolve(null), 4000);
+    anonymous.on('connect_error', (error: Error) => {
+      clearTimeout(timer);
+      resolve(error.message);
+    });
+  });
+  check('a socket without a token is refused', refusal === 'Invalid token', refusal);
+
+  for (const socket of [tabA, tabB, tabC, anonymous]) socket.close();
 
   console.log(`\n--- ${passed} checks passed, ${failures.length} failed ---`);
   if (failures.length) {

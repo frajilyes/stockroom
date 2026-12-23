@@ -5,6 +5,7 @@ import type { Prisma } from '../../prisma/generated/client/client.js';
 import { assertSiteAccess, requireAuth, requireRole } from '../middleware/auth.js';
 import { notFound, unprocessable } from '../middleware/errors.js';
 import { recordMovement } from '../services/ledger.js';
+import { announceStockChange } from '../realtime.js';
 import { expandSets } from '../services/sets.js';
 
 export const receiptsRouter = Router();
@@ -375,6 +376,12 @@ receiptsRouter.post(
 
         return { receipt, movementIds, orderAfter };
       });
+
+      announceStockChange(
+        companyId,
+        lines.map((l) => ({ skuId: l.skuId, siteId: body.siteId })),
+        'RECEIPT',
+      );
 
       res.status(201).json({
         id: result.receipt.id,

@@ -13,18 +13,21 @@ ticked off against an intention.
 | `scripts/company-check.ts` | `npm run company:check` | two companies, one signed-in user each: no company sees the other's stock (R3, acceptance 1) |
 | `scripts/api-check.ts` | `npm run api:check` | the API end to end, through the real database, as the five roles |
 | `prisma/checks/ledger.sql` | `npm run db:check` | the ledger and the documents below the API, in a transaction that is rolled back |
+| `scripts/walkthrough.ts` | `npm run walkthrough` | the five ordinary situations of a client walkthrough, through the API only, against any address ([`submission.md`](submission.md)) |
 
-All three ran against PostgreSQL 18 on 13 December 2026, after
-`20261212120000_count_pending_approval` was applied: **27 of 27** in
-`db:check`, **98 of 98** in `api:check`, **25 of 25** in `company:check`, and
-`company:check` again on the same database to prove it is idempotent. A row
-below marked **ok** is ticked against a check from that run, not against a
-check that merely exists.
+All three ran against PostgreSQL 18, last on 20 December 2026: **27 of 27** in
+`db:check`, **119 of 119** in `api:check`, **25 of 25** in `company:check`, and
+`company:check` again on the same database to prove it is idempotent. The 119
+ran twice: once against the API directly and once through the Vite proxy
+(`npm run api:check:proxy`), which is the route a browser tab takes, websocket
+upgrade included. A row below marked **ok** is ticked against a check from that
+run, not against a check that merely exists.
 
-**The screens do not exist yet.** `src/App.tsx` is still the Vite starter page:
-module 9 of [`team-phase-1.md`](team-phase-1.md) has not started. So no
-requirement below is ticked against a screen, and the ones that need one are
-marked. Everything proved here is proved against the API and the database.
+**One screen exists.** `src/StockScreen.tsx` reads a style's grid and keeps it
+live over Socket.io (see [`live-stock.md`](live-stock.md)). It is the only one:
+receiving, transfers, counts, the ageing list and the printed documents are
+still API-only, so module 9 of [`team-phase-1.md`](team-phase-1.md) is barely
+started. A row below is ticked against a screen only where that screen is named.
 
 Legend: **ok** proved by a check that runs; **part** implemented but not fully
 proved or not fully built; **no** not built.
@@ -44,7 +47,7 @@ proved or not fully built; **no** not built.
 | --- | ----------- | --- | ----- | --------- |
 | R5 | Style with name, category, fabric, supplier, season and MRP. | M | ok | `style` + `style_color.mrp` (rule 4: MRP per style and colour); `api:check` "Search and stock reading (R7)" reads them back through `GET /products` |
 | R6 | A style has colours, each colour has sizes, each style-colour-size is one SKU with its own stock. | M | ok | `style_color` + `sku` with `@@unique([styleColorId, sizeId])`; `db:check` FAIL 14 refuses a duplicate style-colour + size |
-| R7 | Look up a style and see colours against sizes, with stock at own store and the others. | M | part | `GET /stock?productId=` returns the grid, proved by `api:check` "Search and stock reading (R7)". **The screen floor staff will use all day is not built** |
+| R7 | Look up a style and see colours against sizes, with stock at own store and the others. | M | part | `GET /stock?productId=` returns the grid, proved by `api:check` "Search and stock reading (R7)", and `src/StockScreen.tsx` now draws it colour by size with a column per site. Still thin for all-day use: lookup is by style code only, with no search by name, category or season, and no set view |
 | R8 | A style can be marked discontinued and stays in history. | S | part | `style.is_discontinued` exists and is returned by `GET /products`. No route sets it and no check covers it |
 
 ## 7.3 Stock and its history
@@ -55,7 +58,7 @@ proved or not fully built; **no** not built.
 | R10 | Each transaction carries item, site, quantity, type, reason, user and time, and cannot be edited. Corrections by reverse entry. | M | ok | `api:check` "Movements, negative stock (R11) and correction (R10)": `reversal -> new entry (R10)`, `the original sale is still in the ledger` |
 | R11 | Stock can never go below zero. | M | ok | `api:check` `selling below zero -> refused (R11)`; `db:check` FAIL 5 on the same rule below the API |
 | R12 | A stock card per item and site with a running balance. | S | ok | `api:check` `the stock card shows a running balance (R12)` against `GET /stock/card` |
-| R13 | Two people on the same item at once must not lose each other's entries. | M | ok | `api:check` "Concurrency (R13, acceptance 3)": 50 parallel entries, all accepted, stock exact |
+| R13 | Two people on the same item at once must not lose each other's entries. | M | ok | `api:check` "Concurrency (R13, acceptance 3)", two runs: 50 parallel entries against ample stock, all 50 accepted and the stock exact; then 50 against **20** pieces, exactly 20 accepted, 30 refused, the item landing on zero and never below (R11 under concurrency) |
 
 ## 7.4 Receiving
 
@@ -119,6 +122,20 @@ proved or not fully built; **no** not built.
 | R39 | A row-by-row report of what was loaded, corrected and left out. | M | ok | `import_batch` + `import_row`, one row per row of the file, read through `GET /imports/{id}/rows` |
 | R40 | Loading the file again must not create duplicates. | M | part | The loader recognises a file it has already loaded (`import_batch.file_hash`) and writes with `upsert`. Proved by hand, not by a check: loading twice and comparing the totals is acceptance point 7 and belongs in a script |
 
+## 10 Other expectations (section 10)
+
+The BRD's section 10 is not numbered as requirements, so these are its bullets
+in order.
+
+| Ref | Expectation | State | Proved by |
+| --- | ----------- | ----- | --------- |
+| 10.1 | Looking up an item should feel instant, "not more than a second", on store computers five to eight years old on one broadband line. | part | A grid read is 44 ms here (median of 12 reads, developer machine, local database). Nothing has been measured on the client's machines or over their line, and no check asserts a ceiling |
+| 10.2 | Stock changing at one site shows at another without refreshing; a few seconds' delay is acceptable. | ok | `api:check` "Live stock over Socket.io": two sockets on one token both receive `stock:changed` after a sale, with the figure the POST returned. Since 20 December the whole suite also runs through the Vite proxy (`npm run api:check:proxy`), so the browser's own route — including the websocket upgrade on `/realtime` — is checked rather than walked by hand. See [`live-stock.md`](live-stock.md) and [`live-stock-briefing.md`](live-stock-briefing.md) |
+| 10.3 | Staff can use the main screens after a one-page guide; no classroom training. | part | [`staff-guide.md`](staff-guide.md) is that page for the stock grid: sign in, read the grid, record a piece sold, what the flash means, when to ask for a count. It covers the only screen there is, so the expectation is met for one screen out of the seven the BRD implies |
+| 10.4 | Passwords are never stored readable; access rules are enforced on the server. | ok | scrypt with a per-user salt in `server/auth/password.ts`; every rule is a middleware or a database constraint, never a screen check — `api:check` proves the role and site refusals (R2, rule 6, rule 7) and `wrong password -> 401` |
+| 10.5 | Data can be restored if something goes wrong, demonstrated once. | no | Nothing on backups or restore: no dump schedule, no restore run |
+| 10.6 | Loading the item file takes minutes, not hours. | part | The load runs as a BullMQ job and the 4,806-row file loads (R38 to R40), but no run has been timed and recorded |
+
 ## The ten agreed rules (section 11)
 
 | No. | Rule | State | Proved by |
@@ -128,7 +145,7 @@ proved or not fully built; **no** not built.
 | 3 | A hold lasts 3 days including the day it is placed; one 2-day extension. | no | `hold.expires_at` and `extended_at` are modelled; no route (R31) |
 | 4 | MRP is per style and colour; size does not change the price. | ok | `mrp` sits on `style_color`, not on `sku` |
 | 5 | A shortfall above 1 piece per 50 sent needs the manager's note. | ok | `RULES.shortfallPerSent`; `api:check` transfers section, with and without the note |
-| 6 | A count difference up to 2 pieces per rack can be approved by the store manager; above that, godown or administrator. | ok | `assertCountApprovalAllowed`; `api:check` `difference of 5 approved by a manager -> refused` |
+| 6 | A count difference up to 2 pieces per rack can be approved by the store manager; above that, godown or administrator. | ok | `assertCountApprovalAllowed`; `api:check` pins the boundary from both sides — `a difference of 2 is the manager's to approve -> 200`, `a difference of 3 is not -> refused`, `difference of 5 approved by a manager -> refused`. Until 18 December only the 5-piece case was pinned, so moving the limit to 3 passed every check ([`review-rehearsal.md`](review-rehearsal.md)) |
 | 7 | A manual adjustment above 20 pieces or Rs 25,000 at MRP needs an administrator. | ok | `assertAdjustmentAllowed`; `api:check` `adjustment of 25 pieces by the godown -> refused (rule 7)` |
 | 8 | The ageing threshold is 90 days and can be set per category. | part | `category.ageing_days` defaults to 90 and is per category. Unused until R35 exists |
 | 9 | Adjustment reasons come from a fixed list; "other" needs a note. | ok | `adjustment_reason` enum and the `stock_movement_other_reason_needs_note` constraint; `api:check` `reason OTHER without a note -> refused (rule 9)` |
@@ -140,14 +157,14 @@ proved or not fully built; **no** not built.
 | --- | ---------------- | ----- | --------- |
 | 1 | A user from another company cannot see any Kashvi record. | ok | `company:check`: a signed-in administrator of another company gets `404` on the other company's stock, stock card, item record and ledger, and `GET /products?search=` returns the company's own item only. The same file asks for a real Kashvi style and gets `404` |
 | 2 | A piece on hold cannot be transferred or counted as available by any route. | no | Blocked on R31: nothing can place a hold, so there is nothing to refuse. `available` already subtracts holds |
-| 3 | Fifty simultaneous entries on one SKU leave the stock exact. | ok | `api:check` "Concurrency (R13, acceptance 3)" |
+| 3 | Fifty simultaneous entries on one SKU leave the stock exact. | ok | `api:check` "Concurrency (R13, acceptance 3)". Proved both where every entry can succeed and where the pieces run out: in each case stock on hand equals the sum of every movement of that item, read back from SQL and from `stock_now()` |
 | 4 | A set of ratio 1-2-2-2-1 adds exactly eight pieces; transferring a broken set as a set is refused. | part | First half: `api:check` `a 1-2-2-2-1 set adds exactly 8 pieces (acceptance 4)`. Second half blocked on R29 |
 | 5 | A receipt beyond the ordered quantity is refused. | ok | `api:check` purchase order section; `db:check` FAIL 16 |
 | 6 | A transfer cannot be received twice. | ok | `api:check` transfer steps section (`409`) |
 | 7 | The stock file loaded twice gives the same result and a row report totalling 4,806. | part | The loader is idempotent (R40) and the report exists (R39). Not yet a check that loads twice and compares |
 | 8 | The ageing list for a date chosen at the review matches a hand count. | no | Blocked on R35 |
 | 9 | A large count difference cannot be approved by a store manager. | ok | `api:check` `difference of 5 approved by a manager -> refused (rule 6, acceptance 9)` |
-| 10 | The client's walkthrough passes: five situations, not shared beforehand. | — | Nothing to automate. Every requirement above that is `part` or `no` is a question that can be asked on the day |
+| 10 | The client's walkthrough passes: five situations, not shared beforehand. | **no** | Nothing to automate: the five are not shared beforehand. Rehearsed instead on five ordinary situations from BRD section 3 — `npm run walkthrough`, **3 of 5 end to end on 16 December and again on 18 December**, blocked on holds and on a set receipt in the client's own data. See [`submission.md`](submission.md) |
 
 ## Annexure A, the conditions LogicVeda sets
 
@@ -155,7 +172,8 @@ proved or not fully built; **no** not built.
 | --- | --------- | ----- | --------- |
 | A.2 | A request for another company's record must return "not found". | ok | `company:check`: `404`, never `403`, on every read path tested, and the body carries no id or figure of the other company |
 | A.3 | The fixed addresses behave as listed. | part | All eight exist and answer: `api:check` exercises each one. `GET /api/v1/health` included |
-| A.4 | Automated tests and a build run on every pull request. | part | Three check scripts exist and run locally; the GitHub Actions workflow that runs them on a pull request is not in the repository yet |
+| A.4 | Automated tests and a build run on every pull request. | part | `.github/workflows/checks.yml` runs lint, build, `db:check`, `api:check` and `company:check` against Postgres 18 and Redis 8. It has never run: no change has gone through a pull request yet — eight commits straight onto `main`, all from one account |
+| A.4 | The deliverables at release: tagged source, live address with a test login per role, row report, design document, release note, staff guide, test and scan results, demo video. | part | Three of the eight are ready — the row report, the [release note](release-note-1.0.md) and the [staff guide](staff-guide.md) — and two are half-done. Item by item, with an owner and a date, in [`submission.md`](submission.md) |
 
 ## What is missing, in one list
 
@@ -164,9 +182,15 @@ Ordered by what the BRD marks must-have:
 1. **Holds** (R31, R33, acceptance 2) — the model is there, the routes are not.
 2. **Breaking sets** (R29, second half of acceptance 4).
 3. **The ageing list** (R35, R36, acceptance 8), with R37 behind it.
-4. **Every screen** (R7 first of all) — the React side has not started.
+4. **Nearly every screen** — the stock grid is live (R7, 10.2), the receipt,
+   transfer, count, ageing and printing screens are not built.
 5. **Challan and season per receipt line** (R17), today per receipt and optional.
 6. **Closing a shortfall** (R20) and **refusing a count** (Q17), both waiting on
    the client.
-7. **A check that loads the file twice** (R40, acceptance 7).
+7. **A check that loads the file twice** (R40, acceptance 7), and a timed load
+   (10.6).
 8. **The pull-request workflow** (annexure A.4).
+9. **A restore, demonstrated once** (10.5), and a one-page guide for the staff
+   (10.3).
+10. **The submission itself** — no tag, no recorded live address, no release
+    note, no demo video: [`submission.md`](submission.md).

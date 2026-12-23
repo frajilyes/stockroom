@@ -5,6 +5,7 @@ import { assertSiteAccess, requireAuth, requireRole } from '../middleware/auth.j
 import { notFound, unprocessable } from '../middleware/errors.js';
 import { recordMovement, reverseMovement, stockNow } from '../services/ledger.js';
 import { assertAdjustmentAllowed } from '../services/rules.js';
+import { announceStockChange } from '../realtime.js';
 
 export const movementsRouter = Router();
 
@@ -72,6 +73,8 @@ movementsRouter.post(
         userId,
       });
 
+      announceStockChange(companyId, [{ skuId: body.skuId, siteId: body.siteId }], body.kind);
+
       res.status(201).json({
         id: Number(id),
         skuId: body.skuId,
@@ -106,6 +109,10 @@ movementsRouter.post(
       assertSiteAccess(req, movement.siteId);
 
       const id = await reverseMovement(prisma, movementId, note ?? null, userId);
+
+      announceStockChange(
+        companyId, [{ skuId: movement.skuId, siteId: movement.siteId }], 'CORRECTION',
+      );
 
       res.status(201).json({
         id: Number(id),

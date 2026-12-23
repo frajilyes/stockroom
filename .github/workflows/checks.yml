@@ -1,0 +1,82 @@
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: stockroom
+          POSTGRES_USER: stockroom
+          POSTGRES_PASSWORD: stockroom
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U stockroom -d stockroom"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://stockroom:stockroom@localhost:5432/stockroom
+      REDIS_URL: redis://localhost:6379
+      JWT_SECRET: checks-only-not-a-real-secret
+      API_PORT: 3001
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - run: npx prisma generate
+
+      - run: npx prisma migrate deploy
+
+      - run: npm run db:seed
+
+      - run: npm run lint
+
+      - run: npm run build
+
+      - run: npm run db:check
+
+      - name: Start the API
+        run: |
+          npm run api:start > api.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -sf http://localhost:3001/api/v1/health > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat api.log
+          exit 1
+
+      - run: npm run api:check
+
+      - run: npm run company:check
+
+      - name: The API log
+        if: always()
+        run: cat api.log || true

@@ -31,22 +31,29 @@ for (const file of files) {
   }
 }
 
+const direct = process.env.DB_SQL_DIRECT === 'true' || process.env.CI === 'true';
+const command = direct ? 'psql' : 'docker';
+const argsFor = () =>
+  direct
+    ? [process.env.DATABASE_URL ?? '', '-v', 'ON_ERROR_STOP=1', '-f', '-']
+    : [
+        'compose', 'exec', '-T', 'postgres',
+        'psql', '-v', 'ON_ERROR_STOP=1',
+        '-U', env.POSTGRES_USER,
+        '-d', env.POSTGRES_DB,
+        '-f', '-',
+      ];
+
 for (const file of files) {
   process.stdout.write(`\n--- ${file.slice(root.length + 1)} ---\n`);
-  const result = spawnSync(
-    'docker',
-    [
-      'compose', 'exec', '-T', 'postgres',
-      'psql', '-v', 'ON_ERROR_STOP=1',
-      '-U', env.POSTGRES_USER,
-      '-d', env.POSTGRES_DB,
-      '-f', '-',
-    ],
-    { cwd: root, input: readFileSync(file), stdio: ['pipe', 'inherit', 'inherit'] },
-  );
+  const result = spawnSync(command, argsFor(), {
+    cwd: root,
+    input: readFileSync(file),
+    stdio: ['pipe', 'inherit', 'inherit'],
+  });
 
   if (result.error) {
-    console.error(`Could not start docker: ${result.error.message}`);
+    console.error(`Could not start ${command}: ${result.error.message}`);
     process.exit(1);
   }
   if (result.status !== 0) {

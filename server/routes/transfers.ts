@@ -5,6 +5,7 @@ import type { Prisma } from '../../prisma/generated/client/client.js';
 import { assertSiteAccess, requireAuth, requireRole } from '../middleware/auth.js';
 import { HttpError, notFound, unprocessable } from '../middleware/errors.js';
 import { recordMovement } from '../services/ledger.js';
+import { announceStockChange } from '../realtime.js';
 import { expandSets } from '../services/sets.js';
 import { assertTransferRouteAllowed, shortfallNeedsNote } from '../services/rules.js';
 
@@ -144,6 +145,14 @@ transfersRouter.post(
         return created;
       });
 
+      if (!body.draft) {
+        announceStockChange(
+          companyId,
+          lines.map((l) => ({ skuId: l.skuId, siteId: body.fromSiteId })),
+          'TRANSFER_OUT',
+        );
+      }
+
       const pieces = lines.reduce((n, l) => n + l.quantity, 0);
 
       res.status(201).json({
@@ -222,6 +231,12 @@ transfersRouter.post(
           },
         });
       });
+
+      announceStockChange(
+        companyId,
+        lines.map((l) => ({ skuId: l.skuId, siteId: transfer.fromSiteId })),
+        'TRANSFER_OUT',
+      );
 
       const pieces = lines.reduce((n, l) => n + l.quantity, 0);
 
@@ -346,6 +361,14 @@ transfersRouter.post(
           },
         });
       });
+
+      announceStockChange(
+        companyId,
+        toWrite.filter((l) => l.quantity > 0).map((l) => ({
+          skuId: l.skuId, siteId: transfer.toSite.id,
+        })),
+        'TRANSFER_IN',
+      );
 
       res.json({
         id: updated.id,
