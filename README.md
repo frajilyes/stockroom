@@ -183,6 +183,12 @@ Database state after `db:seed` + `db:load`:
   ready and what is not, and the client walkthrough rehearsed
 - [`docs/release-note-1.0.md`](docs/release-note-1.0.md) — what Release 1.0 does,
   what it does not do, and its known limits
+- [`docs/release-1.0.0.md`](docs/release-1.0.0.md) — what the `v1.0.0` tag points
+  at, what a clone of it still does not contain, and the submission record with
+  the confirmation saved beside it
+- [`docs/change-request-week-3.md`](docs/change-request-week-3.md) — the reply to
+  the client's week-3 change request: what changes, effort, risk, and the
+  two-working-day clock it is answered against
 - [`docs/staff-guide.md`](docs/staff-guide.md) — the one page for floor and
   counter staff (expectation 10.3)
 - [`docs/review-rehearsal.md`](docs/review-rehearsal.md) — what each role

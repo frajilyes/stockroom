@@ -555,3 +555,37 @@ each one. The pairing is deliberate — A explains to B, B to C, C to A — beca
 the three parts meet at two seams only, what `onHand` means and what the event
 is enough to find, and each seam has one member on either side of it. Practising
 across a seam is the reason for pairing; reading one's own notes aloud is not.
+
+## Release 1.0.0 and the week-3 change request (added on 23 December 2026)
+
+**D65 — The tag was not put on the head of `main` as it stood.** Until today
+`main` ended at `b9a76e6`, and [`release-note-1.0.md`](release-note-1.0.md)
+described live stock as working. It was not in the repository: twenty-nine
+files, including `server/realtime.ts`, `src/StockScreen.tsx` and six documents,
+were written and never committed. Tagging `b9a76e6` as `v1.0.0` would have
+published a release whose own release note names a feature its source does not
+contain. The twenty-nine were committed first, after the suite was re-run on
+23 December — 27, 119 and 25, build and lint clean — and `v1.0.0` sits on top of
+that. A tag is a claim about what the source is; it costs nothing to make it a
+true one and it cannot be corrected once other people have fetched it.
+
+**D66 — The submission date is not ours to pick, so it is a question and not a
+decision.** The BRD's timeline gives Friday 25 December; this task says the last
+day of the month, Thursday 31 December. Six days apart, both in writing. The
+repository records both and asks the client (Q29) rather than quietly choosing,
+because choosing the later date and being wrong is a late delivery, and choosing
+the earlier one and being wrong costs only six days of polish. Nothing has been
+submitted and no confirmation exists; `docs/confirmations/` is in the tag so the
+confirmation has somewhere to go the moment there is one.
+
+**D67 — The change request is answered from the request, not from a guess at
+it.** The week-3 change request lives in the Team Workspace. It is not in the
+repository and it is not on the machine the work is done on — the project,
+`Downloads`, `Documents` and `OneDrive` hold only the BRD, the document formats
+and the stock dump. [`change-request-week-3.md`](change-request-week-3.md) is
+therefore written up to the edge of the three headings and stops: the clock, the
+worked example of what "two working days" means, what a usable answer under each
+heading contains, and where the reply is filed. The headings themselves stay
+empty. A reply that invents what the client asked for is not a reply, and the
+two working days have already expired, so the one thing the team can still get
+right is that the answer is true (Q31).
