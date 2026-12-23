@@ -20,6 +20,12 @@
 The tag is annotated, not lightweight, so it carries its own date and message
 and can be read back with `git show v1.0.0` without reference to the branch.
 
+One oddity to expect: **the copy of this page inside the tag still says the tag
+is unpushed**, because it was written before the push and a commit cannot
+describe something that happens after it. The tag was not moved to tidy that up
+— re-pointing a tag that other people may already have fetched is worse than the
+wrinkle it fixes. The current record is this page on `main`.
+
 ### Why the tag is not on `b9a76e6`
 
 Until 23 December the head of `main` was `b9a76e6`, and
